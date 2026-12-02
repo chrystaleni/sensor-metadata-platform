@@ -94,6 +94,11 @@ def _sheet(workbook, title, columns, rows, frozen):
         cell.font = Font(bold=True)
     for row in rows:
         sheet.append(row)
+        # openpyxl stores text starting with "=" as a formula. A record named =HYPERLINK(...) would then
+        # run when someone opens the export, so such text is kept as plain text (formula injection).
+        for cell in sheet[sheet.max_row]:
+            if cell.data_type == "f":
+                cell.data_type = "s"
     sheet.freeze_panes = frozen
     sheet.auto_filter.ref = sheet.dimensions
     for index, column in enumerate(columns, start=1):
