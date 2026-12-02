@@ -19,6 +19,9 @@ from .models import (
 
 
 MAX_ID = 2**63 - 1
+# An Excel cell holds at most 32,767 characters and longer text is cut off in the export, which
+# breaks JSON parameters and loses data. Descriptions and JSON parameters stay well below that.
+MAX_TEXT_LENGTH = 10_000
 RECORD_FIELDS = (
     "id", "department", "name", "description", "created_at", "updated_at", "created_by", "updated_by", "is_active",
 )
@@ -89,6 +92,11 @@ class CollectionSettingsSerializer(serializers.Serializer):
         return value
 
 
+def check_json_size(data):
+    if len(json.dumps(data, ensure_ascii=False)) > MAX_TEXT_LENGTH:
+        raise serializers.ValidationError(f"Keep the JSON within {MAX_TEXT_LENGTH:,} characters.")
+
+
 class CollectionConfigField(serializers.JSONField):
     def to_internal_value(self, data):
         if not isinstance(data, dict):
@@ -111,6 +119,7 @@ class CollectionConfigField(serializers.JSONField):
                 nodes.extend(node)
             elif isinstance(node, str) and "\x00" in node:
                 raise serializers.ValidationError("JSON strings cannot contain null characters.")
+        check_json_size(data)
         return data
 
 
@@ -120,6 +129,11 @@ class DepartmentSelectionSerializer(serializers.Serializer):
 
 class RecordSerializer(serializers.ModelSerializer):
     is_active = serializers.SerializerMethodField()
+
+    def validate_description(self, value):
+        if len(value) > MAX_TEXT_LENGTH:
+            raise serializers.ValidationError(f"Keep the description within {MAX_TEXT_LENGTH:,} characters.")
+        return value
 
     def get_is_active(self, instance):
         return instance.deleted_at is None
@@ -235,6 +249,7 @@ class JSONObjectField(serializers.JSONField):
                 nodes.extend(node)
             elif isinstance(node, str) and "\x00" in node:
                 raise serializers.ValidationError("JSON strings cannot contain null characters.")
+        check_json_size(data)
         return data
 
 

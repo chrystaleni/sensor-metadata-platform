@@ -466,6 +466,18 @@ def test_device_and_element_names_are_unique_per_department(world):
     assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
 
 
+def test_texts_that_an_excel_export_would_cut_off_are_rejected(world):
+    """An Excel cell holds 32,767 characters; the export silently cut longer text and broke JSON."""
+    client, _ = login("EDITOR", [2])
+    device = {"name": "Logger", "device_type": world["device_type"], "department": 2}
+    too_long = client.post("/api/v1/physical-devices/", {**device, "description": "x" * 10_001}, format="json")
+    assert too_long.status_code == 400 and "description" in too_long.data
+    big_json = {**device, "communication_parameters": {"key": "v" * 10_000}}
+    response = client.post("/api/v1/physical-devices/", big_json, format="json")
+    assert response.status_code == 400 and "communication_parameters" in response.data
+    assert client.post("/api/v1/physical-devices/", {**device, "description": "x" * 10_000},
+                       format="json").status_code == 201
+
 
 @pytest.mark.parametrize("username", ["vіewer", "VİEWER", "ｖｉｅｗｅｒ", "νiewer"])
 def test_look_alike_usernames_are_rejected_without_a_server_error(world, username):
