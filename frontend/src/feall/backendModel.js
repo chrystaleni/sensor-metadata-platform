@@ -12,18 +12,26 @@ export const catalogKeys=Object.keys(resources).slice(3);
 export const domainKeys=Object.keys(resources).slice(0,3);
 // An Error that names the form field it belongs to, so the form can highlight that field.
 export function fieldError(field,message){const error=new Error(message);error.field=field;return error;}
+// The field's name as people read it: "Location (GeoJSON Point)" -> "Location", communication_parameters -> "Communication parameters".
+export function fieldLabel(key,resource){
+  const field=(resources[resource]?.fields||[]).find(([name])=>name===key);
+  if(field)return field[1].replace(/\s*\(.*\)\s*$/,'');
+  const text=String(key).replace(/_/g,' ');
+  return text.charAt(0).toUpperCase()+text.slice(1);
+}
 export function parseRecordForm(resource, form, department, editing=false){
   const spec=resources[resource]; if(!spec)throw Error('Unknown resource');
   const result={};
-  for(const [key,,type,required] of spec.fields){
+  for(const [key,label,type,required] of spec.fields){
+    const name=label.replace(/\s*\(.*\)\s*$/,'');
     const raw=String(form[key]??'').trim();
-    if(required&&!raw)throw fieldError(key,`${key} is required.`);
+    if(required&&!raw)throw fieldError(key,`${name} is required.`);
     // Omit a blank identifier field on create and PATCH; [] explicitly clears it.
     if(!raw&&key==='external_identifiers')continue;
-    if(!raw){if(type==='geo'||type==='json'||type==='number')result[key]=null;else if(type&&resources[type]){if(required)throw fieldError(key,`${key} is required.`);}else result[key]='';continue;}
-    if(type&&resources[type]){if(!/^\d+$/.test(raw)||Number(raw)<1)throw fieldError(key,`Choose a valid ${key}.`);result[key]=Number(raw);}
+    if(!raw){if(type==='geo'||type==='json'||type==='number')result[key]=null;else if(type&&resources[type]){if(required)throw fieldError(key,`${name} is required.`);}else result[key]='';continue;}
+    if(type&&resources[type]){if(!/^\d+$/.test(raw)||Number(raw)<1)throw fieldError(key,`Choose a valid ${name.toLowerCase()}.`);result[key]=Number(raw);}
     else if(type==='json'||type==='geo'){
-      try{result[key]=JSON.parse(raw);}catch{throw fieldError(key,`${key} must contain valid JSON.`);}
+      try{result[key]=JSON.parse(raw);}catch{throw fieldError(key,`${name} must contain valid JSON.`);}
       if(type==='geo'){
         const g=result[key];if(!g||!['Point','LineString','Polygon'].includes(g.type)||resource==='physical-devices'&&g.type!=='Point')throw fieldError(key,'Unsupported geometry.');
         const error=geometryError(g);if(error)throw fieldError(key,error);
@@ -32,8 +40,8 @@ export function parseRecordForm(resource, form, department, editing=false){
       if(key==='communication_parameters'&&(typeof result[key]!=='object'||Array.isArray(result[key])))throw fieldError(key,'Communication parameters must be a JSON object.');
     }else if(type==='number'){
       const number=Number(raw.replace(',','.'));
-      if(!Number.isFinite(number))throw fieldError(key,`${key} must be a number.`);
-      if(key==='elevation'&&(number<-1000||number>10000))throw fieldError(key,'elevation must be between -1000 and 10000 metres.');
+      if(!Number.isFinite(number))throw fieldError(key,`${name} must be a number.`);
+      if(key==='elevation'&&(number<-1000||number>10000))throw fieldError(key,'Elevation must be between -1000 and 10000 metres.');
       result[key]=number;
     }else result[key]=raw;
   }
@@ -43,10 +51,16 @@ export function parseRecordForm(resource, form, department, editing=false){
   }
   return result;
 }
-export function formatApiError(error){
+// One readable sentence per problem: no "detail:" prefix, field names as labels, list values joined.
+function messageText(value){
+ if(typeof value==='string')return value;
+ if(Array.isArray(value)&&value.every(v=>typeof v==='string'))return value.join(' ');
+ return JSON.stringify(value);
+}
+export function formatApiError(error,resource){
  const detail=error?.details;
  if(detail&&typeof detail==='object'){
-  const parts=Object.entries(detail).map(([field,value])=>`${field}: ${typeof value==='string'?value:JSON.stringify(value)}`);
+  const parts=Object.entries(detail).map(([field,value])=>['detail','non_field_errors'].includes(field)?messageText(value):`${fieldLabel(field,resource)}: ${messageText(value)}`);
   if(parts.length)return parts.join('; ');
  }
  return error?.message||'Request failed.';

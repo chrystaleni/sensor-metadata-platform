@@ -80,3 +80,13 @@ describe('client metadata fields',()=>{
     expect(()=>parseRecordForm('physical-devices',{name:'Logger',device_type:'1',communication_parameters:'{bad'},'2')).toThrow(/JSON/);
   });
 });
+
+describe('readable API errors (QC review D9)',()=>{
+ it('drops the detail prefix and names fields as people read them',async()=>{
+  const {formatApiError}=await import('./backendModel');
+  expect(formatApiError({message:'x',details:{detail:'Invalid username or password.'}})).toBe('Invalid username or password.');
+  expect(formatApiError({details:{communication_parameters:['Expected a JSON object.']}},'physical-devices')).toBe('Communication Parameters: Expected a JSON object.');
+  expect(formatApiError({details:{non_field_errors:['Bad.'],dma_model_id:['Too long.']}},'network-elements')).toBe('Bad.; DMA Model ID: Too long.');
+  expect(formatApiError({details:{some_field:['Wrong.']}})).toBe('Some field: Wrong.');
+ });
+});

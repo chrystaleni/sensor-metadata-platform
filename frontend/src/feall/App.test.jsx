@@ -206,8 +206,10 @@ it('highlights a field that fails the check before sending',async()=>{
  const location=dialog.querySelectorAll('textarea')[1];
  fireEvent.change(location,{target:{value:'{not json'}});
  fireEvent.submit(dialog.querySelector('form'));
- expect(await screen.findByText(/location must contain valid JSON/,{selector:'small'})).toBeInTheDocument();
+ expect(await screen.findByText('Location must contain valid JSON.',{selector:'small'})).toBeInTheDocument();
  expect(location).toHaveAttribute('aria-invalid','true');
+ // Shown once, under its field, not again below the form (QC review D9).
+ expect(screen.getAllByText(/must contain valid JSON/)).toHaveLength(1);
 });
 
 it('offers Viewers Excel export only, without the import form',async()=>{
