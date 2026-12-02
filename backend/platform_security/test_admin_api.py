@@ -398,3 +398,18 @@ def test_usernames_are_unique_regardless_of_letter_case(world):
     response = client.post("/api/v1/users/", new_user("Viewer"), format="json")
     assert response.status_code == 400 and "username" in response.data
 
+
+def test_non_system_admin_roles_need_a_department(world):
+    """QC review D15: an account without a Department can do nothing."""
+    client, _ = login("SYSTEM_ADMIN")
+    for role in ("VIEWER", "EDITOR", "DEPARTMENT_ADMIN"):
+        response = client.post("/api/v1/users/", new_user(f"no-dept-{role.lower()}", role=role, departments=()),
+                               format="json")
+        assert response.status_code == 400 and "departments" in response.data, role
+    created = client.post("/api/v1/users/", new_user("root2", role="SYSTEM_ADMIN", departments=()), format="json")
+    assert created.status_code == 201
+    user_id = created.data["id"]
+    assert client.patch(f"/api/v1/users/{user_id}/", {"role": "EDITOR"}, format="json").status_code == 400
+    assert client.patch(f"/api/v1/users/{user_id}/", {"role": "EDITOR", "departments": [2]},
+                        format="json").status_code == 200
+    assert client.patch(f"/api/v1/users/{user_id}/", {"departments": []}, format="json").status_code == 400

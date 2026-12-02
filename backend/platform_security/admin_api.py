@@ -199,9 +199,27 @@ class UserSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"departments": "Choose only Departments you administer."}
                 )
-            if self.instance is None and not requested:
-                raise serializers.ValidationError({"departments": "Assign at least one Department."})
+        self._require_a_department(attrs, scope)
         return attrs
+
+    def _require_a_department(self, attrs, scope):
+        """Every role except System Administrator needs a Department, or the account can do nothing."""
+        if self.instance is not None and "role" not in attrs and "departments" not in attrs:
+            return
+        role = attrs.get("role") or UserRole.objects.filter(user_id=self.instance.pk).values_list(
+            "role", flat=True).first()
+        if role == Role.SYSTEM_ADMIN:
+            return
+        if "departments" in attrs:
+            final = {d.pk for d in attrs["departments"]}
+            if self.instance is not None and scope is not None:
+                # Memberships outside the caller's Departments are kept by the update.
+                final |= set(UserDepartment.objects.filter(user_id=self.instance.pk)
+                             .exclude(department_id__in=scope).values_list("department_id", flat=True))
+        else:
+            final = set(UserDepartment.objects.filter(user_id=self.instance.pk).values_list("department_id", flat=True))
+        if not final:
+            raise serializers.ValidationError({"departments": "Assign at least one Department."})
 
 
 class UserViewSet(
