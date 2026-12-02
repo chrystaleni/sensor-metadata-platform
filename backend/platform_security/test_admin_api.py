@@ -257,6 +257,9 @@ def test_client_format_import_rejects_unknown_list_values_for_non_administrators
     response = post_client_file(client)
     assert response.status_code == 400
     assert {e["sheet"] for e in response.json()["errors"]} == {"Physical_devices", "NetworkElements", "Measurements"}
+    # Department Administrators can add list values too, so the message names both (QC review D13).
+    message = next(iter(response.json()["errors"][0]["errors"].values()))[0]
+    assert "Ask a Department or System Administrator" in message
     assert not Measurement.objects.filter(name="Flow A").exists()
 
 
