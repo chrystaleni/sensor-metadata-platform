@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import ASCIIUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import mixins, serializers, status, viewsets
@@ -162,6 +163,14 @@ class UserSerializer(serializers.ModelSerializer):
         }
 
     def validate_username(self, value):
+        # Django stores usernames NFKC-normalised ("ｖｉｅｗｅｒ" becomes "viewer"), so check that form.
+        value = get_user_model().normalize_username(value)
+        # ASCII only: look-alike letters such as the Cyrillic "і" in "vіewer" would let one account pose
+        # as another, and letter case cannot be compared reliably outside ASCII ("VİEWER").
+        try:
+            ASCIIUsernameValidator()(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(list(error.messages)) from error
         # Usernames differing only in letter case ("Viewer" and "viewer") are confusing and easy to spoof.
         others = get_user_model().objects.filter(username__iexact=value)
         if self.instance is not None:

@@ -1,6 +1,7 @@
 import getpass
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import ASCIIUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -24,6 +25,11 @@ class Command(BaseCommand):
             raise CommandError("Every Department ID must already exist. Nothing was changed.")
         users = get_user_model().objects
         if create:
+            username = get_user_model().normalize_username(username)
+            try:
+                ASCIIUsernameValidator()(username)
+            except ValidationError as error:
+                raise CommandError("; ".join(error.messages)) from error
             if users.filter(username__iexact=username).exists():
                 raise CommandError("User exists; omit --create to configure the existing user.")
             user = get_user_model()(username=username)

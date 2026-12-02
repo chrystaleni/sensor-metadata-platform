@@ -454,3 +454,14 @@ def test_device_and_element_names_are_unique_per_department(world):
                         format="json").status_code == 200
     assert client.delete(f"/api/v1/network-elements/{created.data['id']}/").status_code == 204
     assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
+
+
+@pytest.mark.parametrize("username", ["vіewer", "VİEWER", "ｖｉｅｗｅｒ", "νiewer"])
+def test_look_alike_usernames_are_rejected_without_a_server_error(world, username):
+    """Security test: Cyrillic, Greek, dotted and full-width letters could pose as "viewer";
+    the full-width form even crashed with a 500 because Django normalises it to "viewer"."""
+    client, _ = login("SYSTEM_ADMIN")
+    assert client.post("/api/v1/users/", new_user("viewer"), format="json").status_code == 201
+    response = client.post("/api/v1/users/", new_user(username), format="json")
+    assert response.status_code == 400 and "username" in response.data
+    assert get_user_model().objects.filter(username__iexact="viewer").count() == 1
