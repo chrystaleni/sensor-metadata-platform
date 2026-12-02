@@ -282,7 +282,8 @@ it('gives every form field and the sort menu an accessible name',async()=>{
  fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
  expect(await screen.findByRole('combobox',{name:'Sort by'})).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/^\+ Add/}));
- expect(screen.getByRole('combobox',{name:'Device Type'})).toBeInTheDocument();
- expect(screen.getByRole('textbox',{name:'Name'})).toBeInTheDocument();
+ // The surrounding <label> names each control, including the required-field marker.
+ expect(screen.getByRole('combobox',{name:'Device Type *'})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Name *'})).toBeInTheDocument();
  expect(screen.getByRole('textbox',{name:'Location (GeoJSON Point)'})).toBeInTheDocument();
 });

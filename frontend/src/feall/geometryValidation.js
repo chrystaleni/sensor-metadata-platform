@@ -64,10 +64,11 @@ function positions(g){
  if(g?.type==='Polygon')return g.coordinates.flat();
  return [];
 }
-// A warning to confirm before saving, or '' when every position lies inside the service area.
+// A warning to confirm before saving, or ''. Only a geometry lying wholly outside the service area is
+// questioned: a pipe or area may reach past the coast, but swapped coordinates move every position out.
 export function locationWarning(g){
  const points=positions(g);
- if(!points.length||points.every(inArea))return '';
+ if(!points.length||points.some(inArea))return '';
  if(points.every(([lon,lat])=>inArea([lat,lon])))
   return 'Latitude and longitude look swapped. GeoJSON lists longitude first, for example [33.36, 35.15].';
  return 'This location is outside Cyprus.';

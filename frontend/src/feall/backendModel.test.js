@@ -98,6 +98,8 @@ describe('locations outside the service area (QC review D11)',()=>{
   expect(locationWarning({type:'Point',coordinates:[35.17,33.36]})).toMatch(/swapped/);
   expect(locationWarning({type:'Point',coordinates:[2.35,48.85]})).toMatch(/outside Cyprus/);
   expect(locationWarning({type:'LineString',coordinates:[[33.36,35.17],[33.37,35.18]]})).toBe('');
+  // Reaching past the coast is fine; the end-to-end test saves this polygon.
+  expect(locationWarning({type:'Polygon',coordinates:[[[33,35],[34,35],[34,36],[33,35]]]})).toBe('');
   expect(locationWarning(null)).toBe('');
  });
 });
