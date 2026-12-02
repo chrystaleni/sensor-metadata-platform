@@ -42,8 +42,8 @@ export default function ExcelPage({department,departmentName,canWrite=true,onImp
   <div className="all-pad">
    {!configured&&<p role="status">Excel import is temporarily unavailable until the backend import API is connected.</p>}
    {!canWrite&&<p role="status">Import requires write permission for the selected Department.</p>}
-   {departmentName&&<p role="note" className="all-import-target">Records will be imported into <strong>{departmentName}</strong> (Department ID {departmentId}). To import into another Department, switch it from the profile menu first.</p>}
-   <label>Department ID <input readOnly={department!==undefined} type="number" min="1" step="1" value={departmentId} onChange={e=>setDepartmentId(e.target.value)} disabled={!configured||!canWrite||state==='loading'}/></label>
+   {departmentName&&<p role="note" className="all-import-target">Records will be imported into <strong>{departmentName}</strong>. To import into another Department, switch it from the profile menu first.</p>}
+   {department===undefined&&<label>Department ID <input readOnly={department!==undefined} type="number" min="1" step="1" value={departmentId} onChange={e=>setDepartmentId(e.target.value)} disabled={!configured||!canWrite||state==='loading'}/></label>}
    <p>Fill in the platform template (required columns are bold), or upload a workbook in the client layout (Measurements, NetworkElements, Physical_devices). <button type="button" className="all-secondary" onClick={downloadTemplate}>Download template</button></p>
    {templateError&&<p role="alert">{templateError}</p>}
    <label className="all-upload">Select Excel workbook (.xlsx)

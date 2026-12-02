@@ -145,8 +145,8 @@ it('keeps showing the name of an archived shared value that records still use',a
  expect(catalogCalls).toContain('true');
  fireEvent.click(screen.getByRole('button',{name:/^\+ Add/}));
  const typeSelect=screen.getByRole('dialog').querySelectorAll('select')[0];
- expect([...typeSelect.options].map(o=>o.textContent)).not.toContain('Old meter (#12)');
- expect([...typeSelect.options].map(o=>o.textContent)).toContain('Logger (#11)');
+ expect([...typeSelect.options].map(o=>o.textContent)).not.toContain('Old meter');
+ expect([...typeSelect.options].map(o=>o.textContent)).toContain('Logger');
 });
 
 it('opens the map at a record from its details',async()=>{
