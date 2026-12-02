@@ -1,3 +1,5 @@
+import unicodedata
+
 from django.contrib.gis.geos import GEOSException, LineString, Point, Polygon
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Value
@@ -97,6 +99,16 @@ def check_json_size(data):
         raise serializers.ValidationError(f"Keep the JSON within {MAX_TEXT_LENGTH:,} characters.")
 
 
+def check_plain_name(value):
+    """Names are shown in lists, maps and Excel files: no line breaks, tabs or invisible characters.
+
+    Invisible format characters, such as the right-to-left override, can make one name look like
+    another or reverse what follows it (abc<U+202E>gpj.exe is displayed as abcexe.jpg).
+    """
+    if any(unicodedata.category(ch) in ("Cc", "Cf") for ch in value):
+        raise serializers.ValidationError("Use visible characters only, without line breaks or tabs.")
+
+
 class CollectionConfigField(serializers.JSONField):
     def to_internal_value(self, data):
         if not isinstance(data, dict):
@@ -147,6 +159,7 @@ class ControlledListSerializer(RecordSerializer):
         read_only_fields = ("created_by", "updated_by")
 
     def validate_name(self, value):
+        check_plain_name(value)
         names = self.Meta.model.objects.active().filter(department_id=self.context["department_id"])
         if self.instance is not None:
             names = names.exclude(pk=self.instance.pk)
@@ -185,6 +198,7 @@ class OperationalSerializer(RecordSerializer):
     unique_names = False
 
     def validate_name(self, value):
+        check_plain_name(value)
         if not self.unique_names:
             return value
         names = self.Meta.model.objects.active().filter(department_id=self.context.get("department_id"))

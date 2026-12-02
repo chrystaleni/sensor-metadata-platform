@@ -466,6 +466,19 @@ def test_device_and_element_names_are_unique_per_department(world):
     assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
 
 
+@pytest.mark.parametrize("name", ["Pump\n2", "Pump\t2", "abc‮gpj.exe", "Pump​2"])
+def test_names_with_line_breaks_or_invisible_characters_are_rejected(world, name):
+    client, _ = login("EDITOR", [2])
+    device = {"name": name, "device_type": world["device_type"], "department": 2}
+    response = client.post("/api/v1/physical-devices/", device, format="json")
+    assert response.status_code == 400 and "name" in response.data
+    admin, _ = login("SYSTEM_ADMIN", username="lists-admin")
+    response = admin.post("/api/v1/measurement-units/", {"name": name, "symbol": "u"}, format="json")
+    assert response.status_code == 400 and "name" in response.data
+    assert client.post("/api/v1/physical-devices/", {**device, "name": "Αντλία Λεμεσού 2"},
+                       format="json").status_code == 201
+
+
 def test_texts_that_an_excel_export_would_cut_off_are_rejected(world):
     """An Excel cell holds 32,767 characters; the export silently cut longer text and broke JSON."""
     client, _ = login("EDITOR", [2])
