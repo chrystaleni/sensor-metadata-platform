@@ -254,3 +254,18 @@ it('asks before saving a location whose latitude and longitude look swapped',asy
  expect(confirm).toHaveBeenCalledTimes(1);
  expect(posts.filter(p=>p.endsWith('/physical-devices/'))).toHaveLength(0);
 });
+
+it('names a record table once and titles its form in the singular',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ fireEvent.click(await screen.findByRole('button',{name:/^\+ Add/}));
+ expect(screen.getAllByRole('heading',{name:'Physical Devices'})).toHaveLength(1);
+ expect(screen.getByRole('heading',{name:'Create Physical Device'})).toBeInTheDocument();
+});
