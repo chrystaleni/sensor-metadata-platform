@@ -366,3 +366,27 @@ def test_wrong_confirmation_passwords_are_throttled(world, settings):
     assert blocked.status_code == 429 and "Retry-After" in blocked
     target.refresh_from_db()
     assert target.check_password(STRONG)
+
+
+def test_department_admin_cannot_take_over_users_shared_with_other_departments(world):
+    """QC review D2: the Nicosia administrator must not control an account that also works in Limassol."""
+    client, _ = login("DEPARTMENT_ADMIN", [2])
+    _, shared = login("EDITOR", [2, 3], username="shared")
+    for change in ({"password": "another-long-passphrase"}, {"role": "VIEWER"}, {"is_active": False},
+                   {"username": "renamed"}):
+        response = client.patch(f"/api/v1/users/{shared.pk}/", change, format="json")
+        assert response.status_code == 403, (change, response.data)
+    assert client.delete(f"/api/v1/users/{shared.pk}/").status_code == 403
+    shared.refresh_from_db()
+    assert shared.is_active and shared.check_password(STRONG) and shared.username == "shared"
+    assert UserRole.objects.get(user=shared).role == "EDITOR"
+    # Their own Department's membership can still be managed.
+    assert client.patch(f"/api/v1/users/{shared.pk}/", {"departments": []}, format="json").status_code == 200
+
+
+def test_department_admin_still_manages_users_only_in_their_departments(world):
+    client, _ = login("DEPARTMENT_ADMIN", [2])
+    _, own = login("EDITOR", [2], username="own")
+    assert client.patch(f"/api/v1/users/{own.pk}/", {"role": "VIEWER"}, format="json").status_code == 200
+    assert client.delete(f"/api/v1/users/{own.pk}/").status_code == 204
+

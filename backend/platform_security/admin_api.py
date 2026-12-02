@@ -62,6 +62,12 @@ def require_system_admin(request):
         raise PermissionDenied("System Administrator access is required.")
 
 
+SHARED_USER = (
+    "This user also belongs to Departments you do not administer. "
+    "Only a System Administrator can change their name, password, role or status."
+)
+
+
 class DeleteBlocked(APIException):
     status_code = 409
     default_detail = "This item is still in use."
@@ -212,6 +218,17 @@ class UserViewSet(
         context["administered"] = getattr(self, "administered", set())
         return context
 
+    def require_whole_user_in_scope(self, user):
+        """Department Administrators may not act on users who also belong to other Departments.
+
+        Otherwise the administrator of one Department could change the password, role or status of
+        a shared account and use it in a Department they do not administer.
+        """
+        if self.administered is None:
+            return
+        if UserDepartment.objects.filter(user_id=user.pk).exclude(department_id__in=self.administered).exists():
+            raise PermissionDenied(SHARED_USER)
+
     def get_queryset(self):
         users = get_user_model().objects.order_by("id")
         if self.administered is None:
@@ -240,6 +257,8 @@ class UserViewSet(
         is_self = user.pk == self.request.user.pk
         if is_self and ("role" in data or data.get("is_active") is False):
             raise PermissionDenied("You cannot change your own role or deactivate yourself.")
+        if any(field in data for field in ("username", "password", "role", "is_active")):
+            self.require_whole_user_in_scope(user)
         if "username" in data:
             user.username = data["username"]
         if data.get("is_active") is True and not user.is_active and self.administered is not None:
@@ -306,6 +325,7 @@ class UserViewSet(
         user = self.get_object()
         if user.pk == request.user.pk:
             raise PermissionDenied("You cannot deactivate yourself.")
+        self.require_whole_user_in_scope(user)
         user.is_active = False
         user.save(update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
