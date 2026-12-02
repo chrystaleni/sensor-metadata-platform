@@ -413,3 +413,17 @@ def test_non_system_admin_roles_need_a_department(world):
     assert client.patch(f"/api/v1/users/{user_id}/", {"role": "EDITOR", "departments": [2]},
                         format="json").status_code == 200
     assert client.patch(f"/api/v1/users/{user_id}/", {"departments": []}, format="json").status_code == 400
+
+
+@pytest.mark.parametrize("password", ["password1234", "123456789012", "qwertyuiop123"])
+def test_common_and_numeric_passwords_are_rejected(world, password):
+    """QC review D3: length alone accepted passwords such as password1234."""
+    client, _ = login("SYSTEM_ADMIN")
+    response = client.post("/api/v1/users/", new_user(password=password), format="json")
+    assert response.status_code == 400 and "password" in response.data
+
+
+def test_password_close_to_the_username_is_rejected(world):
+    client, _ = login("SYSTEM_ADMIN")
+    response = client.post("/api/v1/users/", new_user("nicosia-editor", password="nicosia-editor1"), format="json")
+    assert response.status_code == 400 and "password" in response.data

@@ -125,7 +125,14 @@ elif DATABASE_ENGINE in {"postgis", "postgres", "postgresql"}:
         }
     }
 
-AUTH_PASSWORD_VALIDATORS = []
+# Reject passwords that are common, all digits or close to the username (QC review D3).
+# The 12-character minimum is also checked by the user API and provisioning command.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 # Reverse proxies whose X-Real-IP header names the real client (for example the
 # bundled nginx on the Docker Compose network). Requests from any other address
