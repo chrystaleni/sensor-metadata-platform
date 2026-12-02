@@ -7,3 +7,6 @@
 .all-fields label.all-invalid{color:#a34b46}.all-fields label.all-invalid input,.all-fields label.all-invalid select,.all-fields label.all-invalid textarea{border-color:#d9534f;background:#fff8f7;box-shadow:0 0 0 2px #f3cfcb}.all-field-error{font-weight:500;font-size:11px;color:#a34b46}
 
 .all-geo-picker{display:flex;gap:8px;align-items:center;font-weight:500}.all-geo-picker select{width:auto!important}
+/* Keep row actions in view when a wide table scrolls sideways (QC review D17). */
+.all-rich-table th:last-child,.all-rich-table td.all-actions{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px #1f344133}
+.all-rich-table th:last-child{background:#f6f8fa}.all-rich-table tbody tr:hover td.all-actions{background:#f8fbfb}
