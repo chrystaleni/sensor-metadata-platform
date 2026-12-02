@@ -161,6 +161,15 @@ class UserSerializer(serializers.ModelSerializer):
             "departments": sorted(memberships.values_list("department_id", flat=True)),
         }
 
+    def validate_username(self, value):
+        # Usernames differing only in letter case ("Viewer" and "viewer") are confusing and easy to spoof.
+        others = get_user_model().objects.filter(username__iexact=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError("A user with that username already exists.")
+        return value
+
     def validate_password(self, value):
         if len(value) < MIN_PASSWORD_LENGTH:
             raise serializers.ValidationError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")

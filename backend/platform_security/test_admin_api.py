@@ -390,3 +390,11 @@ def test_department_admin_still_manages_users_only_in_their_departments(world):
     assert client.patch(f"/api/v1/users/{own.pk}/", {"role": "VIEWER"}, format="json").status_code == 200
     assert client.delete(f"/api/v1/users/{own.pk}/").status_code == 204
 
+
+def test_usernames_are_unique_regardless_of_letter_case(world):
+    """QC review D14."""
+    client, _ = login("SYSTEM_ADMIN")
+    assert client.post("/api/v1/users/", new_user("viewer"), format="json").status_code == 201
+    response = client.post("/api/v1/users/", new_user("Viewer"), format="json")
+    assert response.status_code == 400 and "username" in response.data
+

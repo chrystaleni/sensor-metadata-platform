@@ -24,7 +24,7 @@ class Command(BaseCommand):
             raise CommandError("Every Department ID must already exist. Nothing was changed.")
         users = get_user_model().objects
         if create:
-            if users.filter(username=username).exists():
+            if users.filter(username__iexact=username).exists():
                 raise CommandError("User exists; omit --create to configure the existing user.")
             user = get_user_model()(username=username)
             password = getpass.getpass("New password: ")
