@@ -177,7 +177,10 @@ def test_openapi_schema_requires_login_and_lists_new_endpoints(world):
     paths = response.json()["paths"]
     for path in ("/api/v1/users/", "/api/v1/departments/", "/api/v1/physical-devices/", "/api/v1/measurements/{id}/configuration/"):
         assert path in paths
-    assert b"SwaggerUIBundle" in client.get("/api/v1/docs/").content
+    anonymous = APIClient().get("/api/v1/docs/")
+    assert anonymous.status_code == 401 and b"SwaggerUIBundle" not in anonymous.content
+    signed_in, _ = session_login("VIEWER", [2], username="docs-reader")
+    assert b"SwaggerUIBundle" in signed_in.get("/api/v1/docs/").content
 
 
 def test_user_changes_own_password_and_stays_signed_in(world):
