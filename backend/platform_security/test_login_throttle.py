@@ -253,3 +253,40 @@ def test_trusted_proxy_without_a_valid_real_ip_is_unavailable(settings):
     request = SimpleNamespace(META={"REMOTE_ADDR": "172.18.0.4", "HTTP_X_REAL_IP": "not-an-ip"})
     with pytest.raises(login_throttle.LoginThrottleUnavailable):
         login_throttle.client_key(request)
+
+
+@pytest.mark.django_db
+def test_only_the_named_proxy_may_report_the_client_address(settings, monkeypatch):
+    """A container that is not the proxy must not pick a new address for every guess."""
+    settings.LOGIN_FAILURE_LIMIT = 1
+    settings.TRUSTED_PROXY_NETWORKS = ()
+    settings.TRUSTED_PROXY_HOSTS = ("frontend",)
+    monkeypatch.setitem(login_throttle._proxy_lookup, "hosts", None)
+    monkeypatch.setattr(login_throttle.socket, "getaddrinfo",
+                        lambda host, port: [(2, 1, 6, "", ("172.18.0.4", 0))] if host == "frontend" else [])
+    monkeypatch.setattr(login_throttle.auth, "authenticate", lambda *args, **kwargs: None)
+
+    def attempt(remote, real_ip):
+        client = Client(enforce_csrf_checks=True, REMOTE_ADDR=remote, HTTP_X_REAL_IP=real_ip)
+        return login(client, bootstrap(client)).status_code
+
+    # Through nginx, two people have their own budgets.
+    assert attempt("172.18.0.4", "198.51.100.7") == 400
+    assert attempt("172.18.0.4", "198.51.100.7") == 429
+    assert attempt("172.18.0.4", "198.51.100.8") == 400
+    # Another container on the same network cannot rotate X-Real-IP to escape its budget.
+    assert attempt("172.18.0.9", "203.0.113.1") == 400
+    assert attempt("172.18.0.9", "203.0.113.2") == 429
+
+
+def test_unresolvable_proxy_name_trusts_nothing(settings, monkeypatch):
+    settings.TRUSTED_PROXY_NETWORKS = ()
+    settings.TRUSTED_PROXY_HOSTS = ("missing-proxy",)
+    monkeypatch.setitem(login_throttle._proxy_lookup, "hosts", None)
+
+    def fail(host, port):
+        raise OSError("name does not resolve")
+
+    monkeypatch.setattr(login_throttle.socket, "getaddrinfo", fail)
+    request = SimpleNamespace(META={"REMOTE_ADDR": "172.18.0.4", "HTTP_X_REAL_IP": "198.51.100.7"})
+    assert login_throttle.client_address(request).compressed == "172.18.0.4"

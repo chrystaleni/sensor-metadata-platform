@@ -144,6 +144,11 @@ try:
     )
 except ValueError as error:
     raise ImproperlyConfigured("TRUSTED_PROXY_NETWORKS must be a comma-separated list of networks.") from error
+# Host names of trusted reverse proxies, resolved through DNS (for example the Compose service
+# "frontend"). Prefer this to broad networks: only that proxy's own address is trusted.
+TRUSTED_PROXY_HOSTS = tuple(
+    value.strip() for value in os.environ.get("TRUSTED_PROXY_HOSTS", "").split(",") if value.strip()
+)
 
 try:
     LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "5"))
