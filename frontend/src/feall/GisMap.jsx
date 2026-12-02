@@ -12,6 +12,7 @@ export default function GisMap({records,focusKey=null}){
   const [kindFilter,setKindFilter]=useState('all'),[showInactive,setShowInactive]=useState(true),[query,setQuery]=useState('');
   const focused=useRef(null);
   const {features,invalid}=useMemo(()=>buildMapFeatures(records),[records]);
+  // The "Include inactive" switch appears only when there is an inactive record it could hide.
   // Search by name, identifier or type (Phase 2, scenario S3).
   const matches=f=>{const q=query.trim().toLowerCase();return !q||[f.properties.name,f.properties.externalId,f.properties.type].some(v=>String(v??'').toLowerCase().includes(q));};
   const visible=useMemo(()=>features.filter(f=>(kindFilter==='all'||f.properties.kind===kindFilter)&&(showInactive||f.properties.active)&&matches(f)),[features,kindFilter,showInactive,query]);// eslint-disable-line react-hooks/exhaustive-deps
@@ -66,7 +67,7 @@ export default function GisMap({records,focusKey=null}){
     <div className="gis-controls">
       <label>Search <input type="search" aria-label="Search the map" placeholder="Name, identifier or type" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <label>Show <select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">All geographic records</option><option value="Physical Device">Physical Devices</option><option value="Network Element">Network Elements</option></select></label>
-      <label className="gis-check"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/> Include inactive</label>
+      {features.some(f=>!f.properties.active)&&<label className="gis-check"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/> Include inactive</label>}
       <span>{visible.length} mapped · {invalidVisible.length} missing or invalid</span><button type="button" className="gis-fit" onClick={fitAll} disabled={!ready||!visible.length}>Show all visible</button>
     </div>
     <div className="gis-layout">
