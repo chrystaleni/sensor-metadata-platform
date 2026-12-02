@@ -80,3 +80,26 @@ describe('client metadata fields',()=>{
     expect(()=>parseRecordForm('physical-devices',{name:'Logger',device_type:'1',communication_parameters:'{bad'},'2')).toThrow(/JSON/);
   });
 });
+
+describe('readable API errors (QC review D9)',()=>{
+ it('drops the detail prefix and names fields as people read them',async()=>{
+  const {formatApiError}=await import('./backendModel');
+  expect(formatApiError({message:'x',details:{detail:'Invalid username or password.'}})).toBe('Invalid username or password.');
+  expect(formatApiError({details:{communication_parameters:['Expected a JSON object.']}},'physical-devices')).toBe('Communication Parameters: Expected a JSON object.');
+  expect(formatApiError({details:{non_field_errors:['Bad.'],dma_model_id:['Too long.']}},'network-elements')).toBe('Bad.; DMA Model ID: Too long.');
+  expect(formatApiError({details:{some_field:['Wrong.']}})).toBe('Some field: Wrong.');
+ });
+});
+
+describe('locations outside the service area (QC review D11)',()=>{
+ it('spots swapped coordinates and places outside Cyprus',async()=>{
+  const {locationWarning}=await import('./geometryValidation');
+  expect(locationWarning({type:'Point',coordinates:[33.36,35.17]})).toBe('');
+  expect(locationWarning({type:'Point',coordinates:[35.17,33.36]})).toMatch(/swapped/);
+  expect(locationWarning({type:'Point',coordinates:[2.35,48.85]})).toMatch(/outside Cyprus/);
+  expect(locationWarning({type:'LineString',coordinates:[[33.36,35.17],[33.37,35.18]]})).toBe('');
+  // Reaching past the coast is fine; the end-to-end test saves this polygon.
+  expect(locationWarning({type:'Polygon',coordinates:[[[33,35],[34,35],[34,36],[33,35]]]})).toBe('');
+  expect(locationWarning(null)).toBe('');
+ });
+});

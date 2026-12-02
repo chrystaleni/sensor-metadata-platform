@@ -14,7 +14,9 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+        # Check over TCP: during first-time initialisation PostgreSQL runs a temporary
+        # server on the Unix socket only, which a socket check would report as ready.
+        - pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
       interval: 5s
       timeout: 5s
       retries: 10
@@ -29,6 +31,10 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set a unique Django secret in .env}
       DJANGO_DEBUG: "False"
       DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-false}
+      # Only the bundled nginx (service "frontend") may report the client address in X-Real-IP.
+      # Trusting whole networks would let any other container on them choose its own address.
+      TRUSTED_PROXY_HOSTS: ${TRUSTED_PROXY_HOSTS:-frontend}
+      TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-}
       LOGIN_FAILURE_LIMIT: ${LOGIN_FAILURE_LIMIT:-5}
       LOGIN_FAILURE_WINDOW_SECONDS: ${LOGIN_FAILURE_WINDOW_SECONDS:-900}
       SESSION_IDLE_TIMEOUT_SECONDS: ${SESSION_IDLE_TIMEOUT_SECONDS:-1800}

@@ -35,6 +35,9 @@ describe('session UI',()=>{
   expect(JSON.parse(login.options.body)).toEqual({username:'editor',password:'test-only'});
   fireEvent.click(screen.getByText('Log out'));
   expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+  // The next person signing in starts with empty fields (QC review D8).
+  expect(screen.getByLabelText('Username')).toHaveValue('');
+  expect(screen.getByLabelText('Password')).toHaveValue('');
  });
  it('unmounts protected data when the server reports expiration',async()=>{
   const {expire}=setup(true);render(<SessionGate component={Workspace}/>);await screen.findByText('North');

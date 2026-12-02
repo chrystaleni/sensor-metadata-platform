@@ -353,8 +353,8 @@ def resolve_client_records(raw, context, row_error, reject):
             for kind, wanted in missing.items():
                 for name in wanted:
                     errors.append(row_error(sheets_of[kind], None, {labels[kind]: [
-                        f"'{name}' is not in the shared lists. Ask a System Administrator to add it, "
-                        "or have one run this import."]}))
+                        f"'{name}' is not in the shared lists. Ask a Department or System Administrator to add it "
+                        "in Controlled Lists, or have one run this import."]}))
             raise reject(errors)
         lock_metadata_write(platform_id, controlled_list=True)
         for kind, wanted in missing.items():

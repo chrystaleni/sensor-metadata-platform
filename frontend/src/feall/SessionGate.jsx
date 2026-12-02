@@ -26,11 +26,11 @@ export function SessionGate({component:Component}){
  },[check]);
  async function login(event){
   event.preventDefault();setBusy(true);setError('');
-  try{await api('/auth/csrf/');await api('/auth/login/',{method:'POST',data:{username,password}});setPassword('');await check();}
+  try{await api('/auth/csrf/');await api('/auth/login/',{method:'POST',data:{username,password}});setPassword('');setUsername('');setShowPassword(false);await check();}
   catch(e){setError(formatApiError(e));}finally{setBusy(false);}
  }
  async function logout(){
-  setError('');try{await api('/auth/csrf/');await api('/auth/logout/',{method:'POST'});setSession(false);setPassword('');}
+  setError('');try{await api('/auth/csrf/');await api('/auth/logout/',{method:'POST'});setSession(false);setPassword('');setUsername('');setShowPassword(false);}
   catch(e){setError(formatApiError(e));}
  }
  if(session===null)return <main className="login-page"><p role="status" className="login-loading">Restoring session…</p></main>;

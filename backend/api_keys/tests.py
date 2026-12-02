@@ -75,7 +75,8 @@ def test_invalid_keys_fail_closed(fixture,settings,state):
 
 def test_admins_cannot_manage_or_create_cross_department_keys(fixture):
  admin,_,_,key,_=fixture;c=APIClient();c.force_authenticate(admin)
- assert c.post('/api/v1/api-keys/',{'name':'Wrong','department':3},format='json').status_code==404
+ assert c.post('/api/v1/api-keys/',{'name':'Wrong','department':3},format='json').status_code==403
+ assert c.post('/api/v1/api-keys/',{'name':'Wrong','department':999},format='json').status_code==403
  assert c.get('/api/v1/api-keys/?department=3').status_code==404
  other=get_user_model().objects.create_user(username='system')
  UserRole.objects.create(user=other,role='SYSTEM_ADMIN')

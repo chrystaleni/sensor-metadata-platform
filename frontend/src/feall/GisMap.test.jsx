@@ -54,3 +54,15 @@ describe('GIS resource identities',()=>{
   expect(screen.queryByRole('button',{name:/Inlet Network Element/})).not.toBeInTheDocument();
  });
 });
+
+describe('inactive switch (QC review D17)',()=>{
+ it('offers "Include inactive" only when some mapped record is inactive',async()=>{
+  const {unmount}=render(<GisMap records={{'physical-devices':[{id:1,name:'Device',latitude:35,longitude:33}],'network-elements':[]}}/>);
+  await waitFor(()=>expect(screen.queryByText('Loading interactive map…')).not.toBeInTheDocument());
+  expect(screen.queryByLabelText('Include inactive')).not.toBeInTheDocument();
+  unmount();
+  render(<GisMap records={{'physical-devices':[{id:1,name:'Device',latitude:35,longitude:33,active:false}],'network-elements':[]}}/>);
+  await waitFor(()=>expect(screen.queryByText('Loading interactive map…')).not.toBeInTheDocument());
+  expect(screen.getByLabelText('Include inactive')).toBeChecked();
+ });
+});

@@ -27,7 +27,15 @@ PAGE = """<!doctype html>
 </body></html>"""
 
 
+SIGN_IN_FIRST = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sensor Metadata API</title></head>
+<body><p>Sign in to the platform first, then open this page again.</p><p><a href="/">Go to sign-in</a></p></body></html>"""
+
+
 @require_GET
 @never_cache
 def docs(request):
+    # Like the schema it displays, the documentation page is for signed-in users only (QC review D16).
+    if not request.user.is_authenticated:
+        return HttpResponse(SIGN_IN_FIRST, status=401, content_type="text/html; charset=utf-8")
     return HttpResponse(PAGE % {"v": SWAGGER_VERSION}, content_type="text/html; charset=utf-8")

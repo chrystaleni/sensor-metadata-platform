@@ -177,7 +177,10 @@ def test_openapi_schema_requires_login_and_lists_new_endpoints(world):
     paths = response.json()["paths"]
     for path in ("/api/v1/users/", "/api/v1/departments/", "/api/v1/physical-devices/", "/api/v1/measurements/{id}/configuration/"):
         assert path in paths
-    assert b"SwaggerUIBundle" in client.get("/api/v1/docs/").content
+    anonymous = APIClient().get("/api/v1/docs/")
+    assert anonymous.status_code == 401 and b"SwaggerUIBundle" not in anonymous.content
+    signed_in, _ = session_login("VIEWER", [2], username="docs-reader")
+    assert b"SwaggerUIBundle" in signed_in.get("/api/v1/docs/").content
 
 
 def test_user_changes_own_password_and_stays_signed_in(world):
@@ -257,6 +260,9 @@ def test_client_format_import_rejects_unknown_list_values_for_non_administrators
     response = post_client_file(client)
     assert response.status_code == 400
     assert {e["sheet"] for e in response.json()["errors"]} == {"Physical_devices", "NetworkElements", "Measurements"}
+    # Department Administrators can add list values too, so the message names both (QC review D13).
+    message = next(iter(response.json()["errors"][0]["errors"].values()))[0]
+    assert "Ask a Department or System Administrator" in message
     assert not Measurement.objects.filter(name="Flow A").exists()
 
 
@@ -366,3 +372,96 @@ def test_wrong_confirmation_passwords_are_throttled(world, settings):
     assert blocked.status_code == 429 and "Retry-After" in blocked
     target.refresh_from_db()
     assert target.check_password(STRONG)
+
+
+def test_department_admin_cannot_take_over_users_shared_with_other_departments(world):
+    """QC review D2: the Nicosia administrator must not control an account that also works in Limassol."""
+    client, _ = login("DEPARTMENT_ADMIN", [2])
+    _, shared = login("EDITOR", [2, 3], username="shared")
+    for change in ({"password": "another-long-passphrase"}, {"role": "VIEWER"}, {"is_active": False},
+                   {"username": "renamed"}):
+        response = client.patch(f"/api/v1/users/{shared.pk}/", change, format="json")
+        assert response.status_code == 403, (change, response.data)
+    assert client.delete(f"/api/v1/users/{shared.pk}/").status_code == 403
+    shared.refresh_from_db()
+    assert shared.is_active and shared.check_password(STRONG) and shared.username == "shared"
+    assert UserRole.objects.get(user=shared).role == "EDITOR"
+    # Their own Department's membership can still be managed.
+    assert client.patch(f"/api/v1/users/{shared.pk}/", {"departments": []}, format="json").status_code == 200
+
+
+def test_department_admin_still_manages_users_only_in_their_departments(world):
+    client, _ = login("DEPARTMENT_ADMIN", [2])
+    _, own = login("EDITOR", [2], username="own")
+    assert client.patch(f"/api/v1/users/{own.pk}/", {"role": "VIEWER"}, format="json").status_code == 200
+    assert client.delete(f"/api/v1/users/{own.pk}/").status_code == 204
+
+
+def test_usernames_are_unique_regardless_of_letter_case(world):
+    """QC review D14."""
+    client, _ = login("SYSTEM_ADMIN")
+    assert client.post("/api/v1/users/", new_user("viewer"), format="json").status_code == 201
+    response = client.post("/api/v1/users/", new_user("Viewer"), format="json")
+    assert response.status_code == 400 and "username" in response.data
+
+
+def test_non_system_admin_roles_need_a_department(world):
+    """QC review D15: an account without a Department can do nothing."""
+    client, _ = login("SYSTEM_ADMIN")
+    for role in ("VIEWER", "EDITOR", "DEPARTMENT_ADMIN"):
+        response = client.post("/api/v1/users/", new_user(f"no-dept-{role.lower()}", role=role, departments=()),
+                               format="json")
+        assert response.status_code == 400 and "departments" in response.data, role
+    created = client.post("/api/v1/users/", new_user("root2", role="SYSTEM_ADMIN", departments=()), format="json")
+    assert created.status_code == 201
+    user_id = created.data["id"]
+    assert client.patch(f"/api/v1/users/{user_id}/", {"role": "EDITOR"}, format="json").status_code == 400
+    assert client.patch(f"/api/v1/users/{user_id}/", {"role": "EDITOR", "departments": [2]},
+                        format="json").status_code == 200
+    assert client.patch(f"/api/v1/users/{user_id}/", {"departments": []}, format="json").status_code == 400
+
+
+@pytest.mark.parametrize("password", ["password1234", "123456789012", "qwertyuiop123"])
+def test_common_and_numeric_passwords_are_rejected(world, password):
+    """QC review D3: length alone accepted passwords such as password1234."""
+    client, _ = login("SYSTEM_ADMIN")
+    response = client.post("/api/v1/users/", new_user(password=password), format="json")
+    assert response.status_code == 400 and "password" in response.data
+
+
+def test_password_close_to_the_username_is_rejected(world):
+    client, _ = login("SYSTEM_ADMIN")
+    response = client.post("/api/v1/users/", new_user("nicosia-editor", password="nicosia-editor1"), format="json")
+    assert response.status_code == 400 and "password" in response.data
+
+
+def test_device_and_element_names_are_unique_per_department(world):
+    """QC review D12: names differing only in case or surrounding spaces were accepted twice."""
+    client, _ = login("EDITOR", [2, 3])
+    device = {"name": "Pump-1", "device_type": world["device_type"], "department": 2}
+    assert client.post("/api/v1/physical-devices/", device, format="json").status_code == 201
+    for name in ("Pump-1", "pump-1", " PUMP-1 "):
+        response = client.post("/api/v1/physical-devices/", {**device, "name": name}, format="json")
+        assert response.status_code == 400 and "name" in response.data, name
+    # Another Department may use the same name.
+    assert client.post("/api/v1/physical-devices/", {**device, "department": 3}, format="json").status_code == 201
+    element = {"name": "Tank A", "element_type": world["element_type"], "department": 2}
+    created = client.post("/api/v1/network-elements/", element, format="json")
+    assert created.status_code == 201
+    assert client.post("/api/v1/network-elements/", {**element, "name": "tank a"}, format="json").status_code == 400
+    # Saving a record under its own name is fine; an archived name may be reused.
+    assert client.patch(f"/api/v1/network-elements/{created.data['id']}/", {"name": "Tank A"},
+                        format="json").status_code == 200
+    assert client.delete(f"/api/v1/network-elements/{created.data['id']}/").status_code == 204
+    assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
+
+
+@pytest.mark.parametrize("username", ["vіewer", "VİEWER", "ｖｉｅｗｅｒ", "νiewer"])
+def test_look_alike_usernames_are_rejected_without_a_server_error(world, username):
+    """Security test: Cyrillic, Greek, dotted and full-width letters could pose as "viewer";
+    the full-width form even crashed with a 500 because Django normalises it to "viewer"."""
+    client, _ = login("SYSTEM_ADMIN")
+    assert client.post("/api/v1/users/", new_user("viewer"), format="json").status_code == 201
+    response = client.post("/api/v1/users/", new_user(username), format="json")
+    assert response.status_code == 400 and "username" in response.data
+    assert get_user_model().objects.filter(username__iexact="viewer").count() == 1

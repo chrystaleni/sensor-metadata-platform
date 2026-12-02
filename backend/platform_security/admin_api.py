@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import ASCIIUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import mixins, serializers, status, viewsets
@@ -60,6 +61,12 @@ def is_system_admin(request):
 def require_system_admin(request):
     if not is_system_admin(request):
         raise PermissionDenied("System Administrator access is required.")
+
+
+SHARED_USER = (
+    "This user also belongs to Departments you do not administer. "
+    "Only a System Administrator can change their name, password, role or status."
+)
 
 
 class DeleteBlocked(APIException):
@@ -155,6 +162,23 @@ class UserSerializer(serializers.ModelSerializer):
             "departments": sorted(memberships.values_list("department_id", flat=True)),
         }
 
+    def validate_username(self, value):
+        # Django stores usernames NFKC-normalised ("ｖｉｅｗｅｒ" becomes "viewer"), so check that form.
+        value = get_user_model().normalize_username(value)
+        # ASCII only: look-alike letters such as the Cyrillic "і" in "vіewer" would let one account pose
+        # as another, and letter case cannot be compared reliably outside ASCII ("VİEWER").
+        try:
+            ASCIIUsernameValidator()(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(list(error.messages)) from error
+        # Usernames differing only in letter case ("Viewer" and "viewer") are confusing and easy to spoof.
+        others = get_user_model().objects.filter(username__iexact=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError("A user with that username already exists.")
+        return value
+
     def validate_password(self, value):
         if len(value) < MIN_PASSWORD_LENGTH:
             raise serializers.ValidationError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
@@ -184,9 +208,27 @@ class UserSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"departments": "Choose only Departments you administer."}
                 )
-            if self.instance is None and not requested:
-                raise serializers.ValidationError({"departments": "Assign at least one Department."})
+        self._require_a_department(attrs, scope)
         return attrs
+
+    def _require_a_department(self, attrs, scope):
+        """Every role except System Administrator needs a Department, or the account can do nothing."""
+        if self.instance is not None and "role" not in attrs and "departments" not in attrs:
+            return
+        role = attrs.get("role") or UserRole.objects.filter(user_id=self.instance.pk).values_list(
+            "role", flat=True).first()
+        if role == Role.SYSTEM_ADMIN:
+            return
+        if "departments" in attrs:
+            final = {d.pk for d in attrs["departments"]}
+            if self.instance is not None and scope is not None:
+                # Memberships outside the caller's Departments are kept by the update.
+                final |= set(UserDepartment.objects.filter(user_id=self.instance.pk)
+                             .exclude(department_id__in=scope).values_list("department_id", flat=True))
+        else:
+            final = set(UserDepartment.objects.filter(user_id=self.instance.pk).values_list("department_id", flat=True))
+        if not final:
+            raise serializers.ValidationError({"departments": "Assign at least one Department."})
 
 
 class UserViewSet(
@@ -211,6 +253,17 @@ class UserViewSet(
         context = super().get_serializer_context()
         context["administered"] = getattr(self, "administered", set())
         return context
+
+    def require_whole_user_in_scope(self, user):
+        """Department Administrators may not act on users who also belong to other Departments.
+
+        Otherwise the administrator of one Department could change the password, role or status of
+        a shared account and use it in a Department they do not administer.
+        """
+        if self.administered is None:
+            return
+        if UserDepartment.objects.filter(user_id=user.pk).exclude(department_id__in=self.administered).exists():
+            raise PermissionDenied(SHARED_USER)
 
     def get_queryset(self):
         users = get_user_model().objects.order_by("id")
@@ -240,6 +293,8 @@ class UserViewSet(
         is_self = user.pk == self.request.user.pk
         if is_self and ("role" in data or data.get("is_active") is False):
             raise PermissionDenied("You cannot change your own role or deactivate yourself.")
+        if any(field in data for field in ("username", "password", "role", "is_active")):
+            self.require_whole_user_in_scope(user)
         if "username" in data:
             user.username = data["username"]
         if data.get("is_active") is True and not user.is_active and self.administered is not None:
@@ -306,6 +361,7 @@ class UserViewSet(
         user = self.get_object()
         if user.pk == request.user.pk:
             raise PermissionDenied("You cannot deactivate yourself.")
+        self.require_whole_user_in_scope(user)
         user.is_active = False
         user.save(update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)

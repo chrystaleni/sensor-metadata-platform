@@ -57,7 +57,10 @@ class APIKeyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        department = get_object_or_404(managed_departments(request.user), pk=data["department_id"])
+        # Same answer as creating a record in such a Department: 403, whether or not the ID exists.
+        department = managed_departments(request.user).filter(pk=data["department_id"]).first()
+        if department is None:
+            raise PermissionDenied("You can create API keys only for Departments you administer.")
         key, raw = APIKey.issue(name=data["name"], department=department,
                               creator=request.user, expires_at=data["expires_at"])
         response = Response({**self.get_serializer(key).data, "key": raw}, status=status.HTTP_201_CREATED)

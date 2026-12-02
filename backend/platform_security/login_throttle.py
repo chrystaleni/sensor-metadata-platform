@@ -1,3 +1,5 @@
+import socket
+import time
 from datetime import timedelta
 from ipaddress import IPv6Address, ip_address
 from math import ceil
@@ -20,13 +22,67 @@ class LoginThrottleUnavailable(Exception):
     pass
 
 
-def client_key(request):
+def _parse_address(value):
     try:
-        address = ip_address(request.META.get("REMOTE_ADDR", ""))
+        address = ip_address(value.strip())
     except ValueError as error:
         raise LoginThrottleUnavailable from error
     if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
+    return address
+
+
+PROXY_LOOKUP_SECONDS = 30
+_proxy_lookup = {"hosts": None, "at": 0.0, "addresses": frozenset()}
+
+
+def trusted_proxy_addresses():
+    """Current addresses of TRUSTED_PROXY_HOSTS, looked up again every PROXY_LOOKUP_SECONDS.
+
+    A name that does not resolve adds nothing, so requests are then keyed by REMOTE_ADDR.
+    """
+    hosts = tuple(getattr(settings, "TRUSTED_PROXY_HOSTS", ()))
+    if not hosts:
+        return frozenset()
+    now = time.monotonic()
+    if _proxy_lookup["hosts"] != hosts or now - _proxy_lookup["at"] > PROXY_LOOKUP_SECONDS:
+        found = set()
+        for host in hosts:
+            try:
+                infos = socket.getaddrinfo(host, None)
+            except OSError:
+                continue
+            for info in infos:
+                try:
+                    found.add(_parse_address(str(info[4][0])))
+                except LoginThrottleUnavailable:
+                    continue
+        _proxy_lookup.update(hosts=hosts, at=now, addresses=frozenset(found))
+    return _proxy_lookup["addresses"]
+
+
+def _is_trusted_proxy(address):
+    networks = getattr(settings, "TRUSTED_PROXY_NETWORKS", ())
+    if any(address.version == network.version and address in network for network in networks):
+        return True
+    return address in trusted_proxy_addresses()
+
+
+def client_address(request):
+    """The caller's address: X-Real-IP from a trusted reverse proxy, otherwise REMOTE_ADDR.
+
+    Behind the bundled nginx every request comes from the proxy's address. Without
+    this, all users would share one failure budget and five wrong passwords from
+    anyone would block every sign-in.
+    """
+    address = _parse_address(request.META.get("REMOTE_ADDR", ""))
+    if _is_trusted_proxy(address):
+        address = _parse_address(request.META.get("HTTP_X_REAL_IP", ""))
+    return address
+
+
+def client_key(request):
+    address = client_address(request)
     return salted_hmac("platform_security.login_throttle", address.compressed, algorithm="sha256").hexdigest()
 
 

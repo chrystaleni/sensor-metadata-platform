@@ -145,8 +145,8 @@ it('keeps showing the name of an archived shared value that records still use',a
  expect(catalogCalls).toContain('true');
  fireEvent.click(screen.getByRole('button',{name:/^\+ Add/}));
  const typeSelect=screen.getByRole('dialog').querySelectorAll('select')[0];
- expect([...typeSelect.options].map(o=>o.textContent)).not.toContain('Old meter (#12)');
- expect([...typeSelect.options].map(o=>o.textContent)).toContain('Logger (#11)');
+ expect([...typeSelect.options].map(o=>o.textContent)).not.toContain('Old meter');
+ expect([...typeSelect.options].map(o=>o.textContent)).toContain('Logger');
 });
 
 it('opens the map at a record from its details',async()=>{
@@ -206,6 +206,84 @@ it('highlights a field that fails the check before sending',async()=>{
  const location=dialog.querySelectorAll('textarea')[1];
  fireEvent.change(location,{target:{value:'{not json'}});
  fireEvent.submit(dialog.querySelector('form'));
- expect(await screen.findByText(/location must contain valid JSON/,{selector:'small'})).toBeInTheDocument();
+ expect(await screen.findByText('Location must contain valid JSON.',{selector:'small'})).toBeInTheDocument();
  expect(location).toHaveAttribute('aria-invalid','true');
+ // Shown once, under its field, not again below the form (QC review D9).
+ expect(screen.getAllByText(/must contain valid JSON/)).toHaveLength(1);
+});
+
+it('offers Viewers Excel export only, without the import form',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'VIEWER',departments:[{id:7,name:'North',organisation:'Water',writable:false}],permissions:{manage_catalogs:false,manage_api_keys:false,manage_users:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ expect(screen.queryByRole('link',{name:'API Keys'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('link',{name:'Administration'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('link',{name:'Excel Export'}));
+ expect(await screen.findByRole('button',{name:'Download Excel workbook'})).toBeEnabled();
+ expect(screen.queryByText('Import workbook')).not.toBeInTheDocument();
+ expect(screen.queryByLabelText(/Select Excel workbook/)).not.toBeInTheDocument();
+ cleanup();window.location.hash='';
+});
+
+it('asks before saving a location whose latitude and longitude look swapped',async()=>{
+ const posts=[];
+ vi.stubGlobal('fetch',vi.fn(async(raw,options={})=>{
+  const url=new URL(raw);let data;
+  if(options.method==='POST'){posts.push(url.pathname);return {ok:true,status:201,json:async()=>({id:1})};}
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else if(url.pathname.endsWith('/physical-device-types/'))data={count:1,results:[{id:11,name:'Logger',is_active:true}]};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ const confirm=vi.fn(()=>false);vi.stubGlobal('confirm',confirm);
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ fireEvent.click(await screen.findByRole('button',{name:/^\+ Add/}));
+ const dialog=screen.getByRole('dialog');
+ fireEvent.change(dialog.querySelector('input'),{target:{value:'Pump'}});
+ fireEvent.change(dialog.querySelector('select'),{target:{value:'11'}});
+ fireEvent.change(dialog.querySelectorAll('textarea')[1],{target:{value:'{"type":"Point","coordinates":[35.17,33.36]}'}});
+ fireEvent.submit(dialog.querySelector('form'));
+ expect(await screen.findByText(/look swapped/,{selector:'small'})).toBeInTheDocument();
+ expect(confirm).toHaveBeenCalledTimes(1);
+ expect(posts.filter(p=>p.endsWith('/physical-devices/'))).toHaveLength(0);
+});
+
+it('names a record table once and titles its form in the singular',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ fireEvent.click(await screen.findByRole('button',{name:/^\+ Add/}));
+ expect(screen.getAllByRole('heading',{name:'Physical Devices'})).toHaveLength(1);
+ expect(screen.getByRole('heading',{name:'Create Physical Device'})).toBeInTheDocument();
+});
+
+it('gives every form field and the sort menu an accessible name',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ expect(await screen.findByRole('combobox',{name:'Sort by'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/^\+ Add/}));
+ // The surrounding <label> names each control, including the required-field marker.
+ expect(screen.getByRole('combobox',{name:'Device Type *'})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Name *'})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Location (GeoJSON Point)'})).toBeInTheDocument();
 });

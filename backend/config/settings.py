@@ -1,6 +1,7 @@
 """Django settings for local development."""
 
 import os
+from ipaddress import ip_network
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -124,7 +125,30 @@ elif DATABASE_ENGINE in {"postgis", "postgres", "postgresql"}:
         }
     }
 
-AUTH_PASSWORD_VALIDATORS = []
+# Reject passwords that are common, all digits or close to the username (QC review D3).
+# The 12-character minimum is also checked by the user API and provisioning command.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+# Reverse proxies whose X-Real-IP header names the real client (for example the
+# bundled nginx on the Docker Compose network). Requests from any other address
+# use REMOTE_ADDR, so a client cannot choose its own address with a header.
+try:
+    TRUSTED_PROXY_NETWORKS = tuple(
+        ip_network(value.strip(), strict=False)
+        for value in os.environ.get("TRUSTED_PROXY_NETWORKS", "").split(",") if value.strip()
+    )
+except ValueError as error:
+    raise ImproperlyConfigured("TRUSTED_PROXY_NETWORKS must be a comma-separated list of networks.") from error
+# Host names of trusted reverse proxies, resolved through DNS (for example the Compose service
+# "frontend"). Prefer this to broad networks: only that proxy's own address is trusted.
+TRUSTED_PROXY_HOSTS = tuple(
+    value.strip() for value in os.environ.get("TRUSTED_PROXY_HOSTS", "").split(",") if value.strip()
+)
 
 try:
     LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "5"))

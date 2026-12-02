@@ -166,6 +166,19 @@ class OperationalSerializer(RecordSerializer):
     department = serializers.IntegerField(source="department_id", min_value=1, max_value=MAX_ID, required=False)
     platform_relationships = ()
     department_relationships = ()
+    # Two active devices (or network elements) with the same name in one Department cannot be told
+    # apart in searches, lists and import references (QC review D12). Letter case is ignored.
+    unique_names = False
+
+    def validate_name(self, value):
+        if not self.unique_names:
+            return value
+        names = self.Meta.model.objects.active().filter(department_id=self.context.get("department_id"))
+        if self.instance is not None:
+            names = names.exclude(pk=self.instance.pk)
+        if names.alias(lower_name=Lower("name")).filter(lower_name=Lower(Value(value))).exists():
+            raise serializers.ValidationError("An active record in this Department already has this name.")
+        return value
 
     def get_fields(self):
         fields = super().get_fields()
@@ -229,6 +242,7 @@ class PhysicalDeviceSerializer(OperationalSerializer):
     location = GeoJSONField(("Point",), required=False, allow_null=True)
     communication_parameters = JSONObjectField(required=False, allow_null=True)
     platform_relationships = ("device_type",)
+    unique_names = True
 
     class Meta(OperationalSerializer.Meta):
         model = PhysicalDevice
@@ -261,6 +275,7 @@ class NetworkElementSerializer(OperationalSerializer):
     )
     elevation = serializers.FloatField(required=False, allow_null=True, min_value=-1000, max_value=10000)
     platform_relationships = ("element_type",)
+    unique_names = True
 
     class Meta(OperationalSerializer.Meta):
         model = NetworkElement
