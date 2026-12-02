@@ -49,6 +49,8 @@ Shows the physical devices and network elements of the selected Department that 
 The shared lists used by every Department: measurement types, measurement units, device types and network element types. Everyone can view them. Department and System Administrators can add, edit, archive, restore and delete entries. An entry that records still use cannot be archived or deleted. Records that use an archived entry keep showing its name, marked *(archived)*; it can no longer be chosen for new records.
 
 ### Excel Import / Export
+
+Viewers see this page as **Excel Export**: they can download workbooks and tables but not import.
 **Import** (Editors and above) adds many records at once to the selected Department. The page shows which Department will receive them. Two workbook layouts are accepted:
 
 1. **The client layout**, with sheets `Measurements`, `NetworkElements` and `Physical_devices` and the client's column names (`MeasurementId`, `NetworkElementId`, `Device_id`, …). Types and units are given by name. A name that is missing from the shared lists is added automatically when a Department or System Administrator imports; otherwise the row is rejected. If the `Department` column names a different existing Department than the selected one, the import is refused, so records cannot land in the wrong Department.

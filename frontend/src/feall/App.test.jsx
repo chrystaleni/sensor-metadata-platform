@@ -209,3 +209,21 @@ it('highlights a field that fails the check before sending',async()=>{
  expect(await screen.findByText(/location must contain valid JSON/,{selector:'small'})).toBeInTheDocument();
  expect(location).toHaveAttribute('aria-invalid','true');
 });
+
+it('offers Viewers Excel export only, without the import form',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'VIEWER',departments:[{id:7,name:'North',organisation:'Water',writable:false}],permissions:{manage_catalogs:false,manage_api_keys:false,manage_users:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ expect(screen.queryByRole('link',{name:'API Keys'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('link',{name:'Administration'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('link',{name:'Excel Export'}));
+ expect(await screen.findByRole('button',{name:'Download Excel workbook'})).toBeEnabled();
+ expect(screen.queryByText('Import workbook')).not.toBeInTheDocument();
+ expect(screen.queryByLabelText(/Select Excel workbook/)).not.toBeInTheDocument();
+ cleanup();window.location.hash='';
+});

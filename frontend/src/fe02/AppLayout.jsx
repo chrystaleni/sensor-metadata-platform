@@ -51,7 +51,8 @@ export function Topbar({ pageLabel, profile }) {
 }
 
 // hiddenPages: pages the signed-in role cannot use; they are left out of the menu and not opened from a link.
-export function AppLayout({ children, profile, hiddenPages = [] }) {
+// navLabels: menu names that depend on the role, for example { 'excel-import-export': 'Excel Export' }.
+export function AppLayout({ children, profile, hiddenPages = [], navLabels = {} }) {
   const mainRef = useRef(null)
   const [activePage, setActivePage] = useState(() => typeof window === 'undefined' ? DEFAULT_PAGE : pageFromHash(window.location.hash))
   useEffect(() => {
@@ -60,6 +61,7 @@ export function AppLayout({ children, profile, hiddenPages = [] }) {
     return () => window.removeEventListener('hashchange', syncPage)
   }, [])
   const items = NAV_ITEMS.filter(item => !hiddenPages.includes(item.id))
+    .map(item => navLabels[item.id] ? { ...item, label: navLabels[item.id] } : item)
   const current = items.find(item => item.id === activePage) || items[0]
   const navigate = (id) => setActivePage(id)
   const skipToContent = (event) => {
