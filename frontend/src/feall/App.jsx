@@ -1,4 +1,5 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
+import {createPortal} from 'react-dom';
 import {AppLayout} from '../fe02/AppLayout';
 import {fetchAllPages,loadResources,latestRequest} from './pagination';
 import {SessionGate} from './SessionGate';
@@ -9,6 +10,7 @@ import {readDefaultDepartment} from './settingsModel';
 import UsersAdmin from './UsersAdmin';
 import GisMap from './GisMap';
 import ExcelPage from './ExcelPage';
+import MapPicker from './MapPicker';
 import {makeApiClient,normalizePage} from './apiClient';
 import {workbookFromRows} from './xlsxExport';
 import {csrfToken} from './excelImport';
@@ -27,9 +29,19 @@ function errorsByField(error,spec){
  const detail=error?.details;if(!detail||typeof detail!=='object'||Array.isArray(detail))return {};
  return Object.fromEntries(Object.entries(detail).filter(([key])=>keys.has(key)).map(([key,value])=>[key,Array.isArray(value)&&value.every(v=>typeof v==='string')?value.join(' '):typeof value==='string'?value:'Check this value.']));
 }
+// Fills a GeoJSON field by clicking on the map instead of typing coordinates (QC review D10).
+// The map opens outside the form's <label>, so its clicks do not focus the text field.
+function GeoPicker({kind,onPick}){
+ const shapes=kind==='physical-devices'?['Point']:['Point','LineString','Polygon'];
+ const [shape,setShape]=useState(shapes[0]),[open,setOpen]=useState(false);
+ const names={Point:'Point',LineString:'Line',Polygon:'Area'};
+ return <span className="all-geo-picker">{shapes.length>1&&<select aria-label="Shape to draw" value={shape} onChange={e=>setShape(e.target.value)}>{shapes.map(s=><option key={s} value={s}>{names[s]}</option>)}</select>}<button type="button" className="all-secondary" onClick={()=>setOpen(true)}>Pick on map</button>
+  {open&&createPortal(<MapPicker geometryType={shape} onCancel={()=>setOpen(false)} onApply={result=>{setOpen(false);onPick(shape==='Point'?JSON.stringify({type:'Point',coordinates:[Number(result.longitude),Number(result.latitude)]}):result.geometry)}}/>,document.body)}</span>;
+}
 function Form({kind,record,lists,department,onCancel,onSaved}){
  const spec=resources[kind];const [values,setValues]=useState(()=>Object.fromEntries(spec.fields.map(([key])=>[key,typeof record?.[key]==='object'&&record[key]!==null?JSON.stringify(record[key],null,2):String(record?.[key]??'')])));
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[fieldErrors,setFieldErrors]=useState({});
+ const setValue=(key,value)=>{setValues(v=>({...v,[key]:value}));setFieldErrors(f=>{if(!(key in f))return f;const rest={...f};delete rest[key];return rest})};
  const change=key=>e=>{const value=e.target.value;setValues(v=>({...v,[key]:value}));setFieldErrors(f=>{if(!(key in f))return f;const rest={...f};delete rest[key];return rest})};
  async function submit(e){e.preventDefault();setBusy(true);setError('');setFieldErrors({});try{
   const dto=parseRecordForm(kind,values,department,!!record);
@@ -38,7 +50,7 @@ function Form({kind,record,lists,department,onCancel,onSaved}){
   // A message already shown under its field is not repeated below the form.
   const keys=err?.field?[err.field]:Object.keys(err?.details&&typeof err.details==='object'&&!Array.isArray(err.details)?err.details:{});
   setError(keys.length&&keys.every(key=>key in byField)?'':formatApiError(err,kind))}finally{setBusy(false)}}
- return <div className="all-overlay"><section className="all-dialog" role="dialog" aria-modal="true" aria-label={record?'Edit record':'Create record'}><header><h2>{record?'Edit':'Create'} {spec.label}</h2><button aria-label="Close" onClick={onCancel}>×</button></header><form onSubmit={submit}><div className="all-fields">{spec.fields.map(([key,label,type,required])=><label key={key} className={fieldErrors[key]?'all-invalid':undefined}>{label}{required?' *':''}{resources[type]?<select required={!!required} value={values[key]} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}><option value="">Select…</option>{(lists[type]||[]).filter(item=>!domainKeys.includes(type)||String(item.department)===String(record?.department??department)).filter(item=>item.is_active!==false||String(item.id)===values[key]).map(item=><option key={item.id} value={item.id}>{item.name} (#{item.id})</option>)}</select>:type==='textarea'||type==='json'||type==='geo'?<textarea rows={type==='textarea'?2:4} value={values[key]} placeholder={type==='geo'?'{"type":"Point","coordinates":[33.36,35.15]}':type==='json'?'Valid JSON':''} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}/>:<input required={!!required} value={values[key]} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}/>}{fieldErrors[key]&&<small className="all-field-error">{fieldErrors[key]}</small>}</label>)}</div>{error&&<p role="alert">{error}</p>}<footer><button type="button" onClick={onCancel}>Cancel</button><button className="all-primary" disabled={busy}>{busy?'Saving…':'Save'}</button></footer></form></section></div>;
+ return <div className="all-overlay"><section className="all-dialog" role="dialog" aria-modal="true" aria-label={record?'Edit record':'Create record'}><header><h2>{record?'Edit':'Create'} {spec.label}</h2><button aria-label="Close" onClick={onCancel}>×</button></header><form onSubmit={submit}><div className="all-fields">{spec.fields.map(([key,label,type,required])=><label key={key} className={fieldErrors[key]?'all-invalid':undefined}>{label}{required?' *':''}{resources[type]?<select required={!!required} value={values[key]} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}><option value="">Select…</option>{(lists[type]||[]).filter(item=>!domainKeys.includes(type)||String(item.department)===String(record?.department??department)).filter(item=>item.is_active!==false||String(item.id)===values[key]).map(item=><option key={item.id} value={item.id}>{item.name} (#{item.id})</option>)}</select>:type==='textarea'||type==='json'||type==='geo'?<textarea rows={type==='textarea'?2:4} value={values[key]} placeholder={type==='geo'?'{"type":"Point","coordinates":[33.36,35.15]}':type==='json'?'Valid JSON':''} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}/>:<input required={!!required} value={values[key]} aria-invalid={fieldErrors[key]?true:undefined} onChange={change(key)}/>}{type==='geo'&&<GeoPicker kind={kind} onPick={value=>setValue(key,value)}/>}{fieldErrors[key]&&<small className="all-field-error">{fieldErrors[key]}</small>}</label>)}</div>{error&&<p role="alert">{error}</p>}<footer><button type="button" onClick={onCancel}>Cancel</button><button className="all-primary" disabled={busy}>{busy?'Saving…':'Save'}</button></footer></form></section></div>;
 }
 // Presentation-only metadata views. API contracts, authentication and persistence remain unchanged.
 const visibleColumns={

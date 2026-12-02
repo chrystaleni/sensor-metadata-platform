@@ -33,7 +33,7 @@ Each page lists the records of the selected Department.
 - **Filters** narrow the list by related records: Measurements by physical device, network element, measurement type and unit; Physical Devices by device type; Network Elements by element type. **Clear filters** resets them.
 - **View** shows every field of a record. For a device or network element with a location, **Show on map** opens the GIS Map zoomed to it.
 - **+ Add** and **Edit** open a form. Fields marked `*` are required. A measurement must have a physical device, a network element, a measurement type and a unit.
-  - Locations and geometries are GeoJSON in WGS84, longitude first, for example `{"type":"Point","coordinates":[33.36,35.15]}`. Network elements may also be `LineString` or `Polygon`.
+  - Locations and geometries are GeoJSON in WGS84, longitude first, for example `{"type":"Point","coordinates":[33.36,35.15]}`. Network elements may also be `LineString` or `Polygon`. Instead of typing, use **Pick on map**: click the location (or the points of a line or the corners of an area) and choose **Use location**.
   - *Communication parameters* and *Collection config* are JSON objects, for example `{"IP":"10.0.0.1"}`.
   - If a value is not accepted, the field is outlined in red with the reason underneath. Correct it and press **Save** again.
 - **Archive** hides a record without deleting it. A record that other active records still use cannot be archived; archive those first (for example the measurements of a device).
