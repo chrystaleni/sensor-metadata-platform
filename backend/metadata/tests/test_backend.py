@@ -401,7 +401,7 @@ class MetadataAPITests(APITestCase):
     def test_network_geometry_validation_and_bbox(self):
         for geometry in (POINT, LINE, POLYGON):
             response = self.post("network-elements", {
-                "department": 2, "name": "GIS", "element_type": self.catalog["element_type"], "geometry": geometry,
+                "department": 2, "name": f"GIS {geometry['type']}", "element_type": self.catalog["element_type"], "geometry": geometry,
             })
             self.assertEqual(response.status_code, 201, response.data)
             self.assertEqual(response.json()["geometry"], geometry)

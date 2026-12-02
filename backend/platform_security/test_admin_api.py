@@ -430,3 +430,24 @@ def test_password_close_to_the_username_is_rejected(world):
     client, _ = login("SYSTEM_ADMIN")
     response = client.post("/api/v1/users/", new_user("nicosia-editor", password="nicosia-editor1"), format="json")
     assert response.status_code == 400 and "password" in response.data
+
+
+def test_device_and_element_names_are_unique_per_department(world):
+    """QC review D12: names differing only in case or surrounding spaces were accepted twice."""
+    client, _ = login("EDITOR", [2, 3])
+    device = {"name": "Pump-1", "device_type": world["device_type"], "department": 2}
+    assert client.post("/api/v1/physical-devices/", device, format="json").status_code == 201
+    for name in ("Pump-1", "pump-1", " PUMP-1 "):
+        response = client.post("/api/v1/physical-devices/", {**device, "name": name}, format="json")
+        assert response.status_code == 400 and "name" in response.data, name
+    # Another Department may use the same name.
+    assert client.post("/api/v1/physical-devices/", {**device, "department": 3}, format="json").status_code == 201
+    element = {"name": "Tank A", "element_type": world["element_type"], "department": 2}
+    created = client.post("/api/v1/network-elements/", element, format="json")
+    assert created.status_code == 201
+    assert client.post("/api/v1/network-elements/", {**element, "name": "tank a"}, format="json").status_code == 400
+    # Saving a record under its own name is fine; an archived name may be reused.
+    assert client.patch(f"/api/v1/network-elements/{created.data['id']}/", {"name": "Tank A"},
+                        format="json").status_code == 200
+    assert client.delete(f"/api/v1/network-elements/{created.data['id']}/").status_code == 204
+    assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
