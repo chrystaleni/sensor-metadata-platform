@@ -269,3 +269,20 @@ it('names a record table once and titles its form in the singular',async()=>{
  expect(screen.getAllByRole('heading',{name:'Physical Devices'})).toHaveLength(1);
  expect(screen.getByRole('heading',{name:'Create Physical Device'})).toBeInTheDocument();
 });
+
+it('gives every form field and the sort menu an accessible name',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(raw)=>{
+  const url=new URL(raw);let data;
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ expect(await screen.findByRole('combobox',{name:'Sort by'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/^\+ Add/}));
+ expect(screen.getByRole('combobox',{name:'Device Type'})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Name'})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Location (GeoJSON Point)'})).toBeInTheDocument();
+});
