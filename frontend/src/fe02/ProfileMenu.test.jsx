@@ -25,3 +25,14 @@ it('lets the user see and switch the Department from the profile window',()=>{
  fireEvent.change(select,{target:{value:'3'}});
  expect(onDepartment).toHaveBeenCalledWith('3');
 });
+
+it('leaves pages the role cannot use out of the menu and does not open them from a link',()=>{
+ window.location.hash='#/api-keys';
+ render(<AppLayout hiddenPages={['api-keys','administration']} profile={{username:'viewer',role:'VIEWER',onLogout:()=>{}}}>{({page})=><p>Page: {page.id}</p>}</AppLayout>);
+ const nav=screen.getByRole('navigation',{name:'Workspace pages'});
+ expect(nav).not.toHaveTextContent('API Keys');
+ expect(nav).not.toHaveTextContent('Administration');
+ expect(nav).toHaveTextContent('Excel Import/Export');
+ expect(screen.getByText('Page: dashboard')).toBeInTheDocument();
+ window.location.hash='';
+});
