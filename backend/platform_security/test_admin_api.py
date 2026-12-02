@@ -197,6 +197,16 @@ def test_user_changes_own_password_and_stays_signed_in(world):
     assert user.check_password("another-long-passphrase") and not user.check_password(STRONG)
 
 
+def test_password_change_limits_wrong_current_password_guesses(world, settings):
+    settings.LOGIN_FAILURE_LIMIT = 3
+    client, _ = session_login("EDITOR", [2], username="guess-target")
+    url = "/api/v1/auth/password/"
+    guess = {"current_password": "wrong-wrong-wrong", "new_password": "another-long-passphrase"}
+    assert [client.post(url, guess, format="json").status_code for _ in range(3)] == [400, 400, 400]
+    blocked = client.post(url, {**guess, "current_password": STRONG}, format="json")
+    assert blocked.status_code == 429 and blocked["Retry-After"]
+
+
 def test_organisations_list_and_create(world):
     editor, _ = login("EDITOR", [2], username="org-ed")
     assert [o["code"] for o in editor.get("/api/v1/organisations/").data["results"]] == ["demo"]
@@ -454,6 +464,7 @@ def test_device_and_element_names_are_unique_per_department(world):
                         format="json").status_code == 200
     assert client.delete(f"/api/v1/network-elements/{created.data['id']}/").status_code == 204
     assert client.post("/api/v1/network-elements/", element, format="json").status_code == 201
+
 
 
 @pytest.mark.parametrize("username", ["vіewer", "VİEWER", "ｖｉｅｗｅｒ", "νiewer"])
