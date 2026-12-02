@@ -11,6 +11,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
 from .admin_api import MIN_PASSWORD_LENGTH
+from .login_throttle import LoginThrottled, LoginThrottleUnavailable, authenticate_with_throttle
 
 
 def _json_body(request):
@@ -40,7 +41,16 @@ def change_password(request):
     current, new = body["current_password"], body["new_password"]
     if "\x00" in new or "\x00" in current:
         return JsonResponse({"detail": "Invalid password."}, status=400)
-    if not user.check_password(current):
+    # Counted like failed logins: whoever holds a session left open must not be able to guess the password.
+    try:
+        confirmed = authenticate_with_throttle(request, user.get_username(), current)
+    except LoginThrottled as error:
+        return JsonResponse({"detail": "Too many attempts. Try again later."}, status=429,
+                            headers={"Retry-After": str(error.retry_after)})
+    except LoginThrottleUnavailable:
+        return JsonResponse({"detail": "Changing the password is temporarily unavailable."}, status=503,
+                            headers={"Retry-After": "1"})
+    if confirmed is None or confirmed.pk != user.pk:
         return JsonResponse({"current_password": ["The current password is incorrect."]}, status=400)
     if len(new) < MIN_PASSWORD_LENGTH:
         return JsonResponse({"new_password": [f"Use at least {MIN_PASSWORD_LENGTH} characters."]}, status=400)
