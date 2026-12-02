@@ -36,7 +36,6 @@ The first complete release of the Sensor Metadata Management Platform: a React/V
 ### Known limitations
 - Sign-in endpoints (`/api/v1/auth/…`) are documented in [session-authentication.md](development/session-authentication.md), not in the OpenAPI page.
 - The map basemap needs an internet connection.
-- Behind the bundled nginx, the address recorded for a request is the proxy's address.
 - `scripts/validate_disposable.sh` reads a developer's local `.env`. If that file sets `METADATA_PLATFORM_DEPARTMENT_ID`, the seed step fails; run the script with that variable unset.
 
 ### Added after the Phase 2 comparison

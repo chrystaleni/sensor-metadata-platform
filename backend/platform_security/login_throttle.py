@@ -20,13 +20,32 @@ class LoginThrottleUnavailable(Exception):
     pass
 
 
-def client_key(request):
+def _parse_address(value):
     try:
-        address = ip_address(request.META.get("REMOTE_ADDR", ""))
+        address = ip_address(value.strip())
     except ValueError as error:
         raise LoginThrottleUnavailable from error
     if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
+    return address
+
+
+def client_address(request):
+    """The caller's address: X-Real-IP from a trusted reverse proxy, otherwise REMOTE_ADDR.
+
+    Behind the bundled nginx every request comes from the proxy's address. Without
+    this, all users would share one failure budget and five wrong passwords from
+    anyone would block every sign-in.
+    """
+    address = _parse_address(request.META.get("REMOTE_ADDR", ""))
+    trusted = getattr(settings, "TRUSTED_PROXY_NETWORKS", ())
+    if any(address.version == network.version and address in network for network in trusted):
+        address = _parse_address(request.META.get("HTTP_X_REAL_IP", ""))
+    return address
+
+
+def client_key(request):
+    address = client_address(request)
     return salted_hmac("platform_security.login_throttle", address.compressed, algorithm="sha256").hexdigest()
 
 

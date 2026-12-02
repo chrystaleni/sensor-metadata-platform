@@ -7,7 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from .login_throttle import LoginThrottled, LoginThrottleUnavailable, authenticate_with_throttle
+from .login_throttle import LoginThrottled, LoginThrottleUnavailable, authenticate_with_throttle, client_address
 
 # Authentication events go to the application log (Phase 2, scenario S4). Passwords are never logged.
 logger = logging.getLogger("platform_security.auth")
@@ -19,7 +19,10 @@ def _log_name(username):
 
 
 def _client(request):
-    return request.META.get("REMOTE_ADDR", "unknown")
+    try:
+        return client_address(request).compressed
+    except LoginThrottleUnavailable:
+        return request.META.get("REMOTE_ADDR", "unknown")
 
 
 def session_response(user):

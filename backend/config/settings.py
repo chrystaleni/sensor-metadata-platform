@@ -1,6 +1,7 @@
 """Django settings for local development."""
 
 import os
+from ipaddress import ip_network
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -125,6 +126,17 @@ elif DATABASE_ENGINE in {"postgis", "postgres", "postgresql"}:
     }
 
 AUTH_PASSWORD_VALIDATORS = []
+
+# Reverse proxies whose X-Real-IP header names the real client (for example the
+# bundled nginx on the Docker Compose network). Requests from any other address
+# use REMOTE_ADDR, so a client cannot choose its own address with a header.
+try:
+    TRUSTED_PROXY_NETWORKS = tuple(
+        ip_network(value.strip(), strict=False)
+        for value in os.environ.get("TRUSTED_PROXY_NETWORKS", "").split(",") if value.strip()
+    )
+except ValueError as error:
+    raise ImproperlyConfigured("TRUSTED_PROXY_NETWORKS must be a comma-separated list of networks.") from error
 
 try:
     LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "5"))

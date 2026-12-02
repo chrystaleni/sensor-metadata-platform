@@ -206,3 +206,50 @@ def test_default_threshold_allows_five_failures(browser, settings, monkeypatch):
     assert blocked.status_code == 429
     assert 1 <= int(blocked.headers["Retry-After"]) <= 900
     assert authenticate.call_count == 5
+
+
+@pytest.mark.django_db
+def test_trusted_proxy_gives_each_client_its_own_budget(settings, monkeypatch):
+    """Behind nginx, one client's failures must not block everyone else (QC review D1)."""
+    from ipaddress import ip_network
+
+    settings.LOGIN_FAILURE_LIMIT = 1
+    settings.TRUSTED_PROXY_NETWORKS = (ip_network("172.16.0.0/12"),)
+    monkeypatch.setattr(login_throttle.auth, "authenticate", lambda *args, **kwargs: None)
+
+    def via_proxy(real_ip):
+        client = Client(enforce_csrf_checks=True, REMOTE_ADDR="172.18.0.4", HTTP_X_REAL_IP=real_ip)
+        return client, bootstrap(client)
+
+    attacker, token = via_proxy("198.51.100.7")
+    assert login(attacker, token).status_code == 400
+    assert login(attacker, token).status_code == 429
+    colleague, token = via_proxy("198.51.100.8")
+    assert login(colleague, token).status_code == 400
+    assert LoginAttemptWindow.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_real_ip_header_is_ignored_from_untrusted_addresses(browser, settings, monkeypatch):
+    from ipaddress import ip_network
+
+    settings.LOGIN_FAILURE_LIMIT = 1
+    settings.TRUSTED_PROXY_NETWORKS = (ip_network("172.16.0.0/12"),)
+    monkeypatch.setattr(login_throttle.auth, "authenticate", lambda *args, **kwargs: None)
+    token = bootstrap(browser)
+    assert login(browser, token).status_code == 400
+    response = browser.post(
+        f"{AUTH}login/", {"username": "member", "password": PASSWORD}, content_type="application/json",
+        HTTP_X_CSRFTOKEN=token, HTTP_X_REAL_IP="203.0.113.99",
+    )
+    assert response.status_code == 429
+
+
+@pytest.mark.django_db
+def test_trusted_proxy_without_a_valid_real_ip_is_unavailable(settings):
+    from ipaddress import ip_network
+
+    settings.TRUSTED_PROXY_NETWORKS = (ip_network("172.16.0.0/12"),)
+    request = SimpleNamespace(META={"REMOTE_ADDR": "172.18.0.4", "HTTP_X_REAL_IP": "not-an-ip"})
+    with pytest.raises(login_throttle.LoginThrottleUnavailable):
+        login_throttle.client_key(request)

@@ -29,6 +29,8 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set a unique Django secret in .env}
       DJANGO_DEBUG: "False"
       DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-false}
+      # The backend has no published port, so only containers on this network reach it.
+      TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
       LOGIN_FAILURE_LIMIT: ${LOGIN_FAILURE_LIMIT:-5}
       LOGIN_FAILURE_WINDOW_SECONDS: ${LOGIN_FAILURE_WINDOW_SECONDS:-900}
       SESSION_IDLE_TIMEOUT_SECONDS: ${SESSION_IDLE_TIMEOUT_SECONDS:-1800}
