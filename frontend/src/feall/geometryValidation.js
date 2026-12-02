@@ -53,3 +53,22 @@ export function geometryError(g){
  }
  return 'Unsupported GeoJSON geometry type.';
 }
+
+// The area the platform serves (Cyprus), as [west, south, east, north] in WGS84. A point outside it is
+// usually a typing mistake, most often latitude and longitude in the wrong order (QC review D11).
+export const SERVICE_AREA=[32.2,34.5,34.7,35.8];
+const inArea=([lon,lat])=>lon>=SERVICE_AREA[0]&&lon<=SERVICE_AREA[2]&&lat>=SERVICE_AREA[1]&&lat<=SERVICE_AREA[3];
+function positions(g){
+ if(g?.type==='Point')return [g.coordinates];
+ if(g?.type==='LineString')return g.coordinates;
+ if(g?.type==='Polygon')return g.coordinates.flat();
+ return [];
+}
+// A warning to confirm before saving, or '' when every position lies inside the service area.
+export function locationWarning(g){
+ const points=positions(g);
+ if(!points.length||points.every(inArea))return '';
+ if(points.every(([lon,lat])=>inArea([lat,lon])))
+  return 'Latitude and longitude look swapped. GeoJSON lists longitude first, for example [33.36, 35.15].';
+ return 'This location is outside Cyprus.';
+}

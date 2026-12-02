@@ -229,3 +229,28 @@ it('offers Viewers Excel export only, without the import form',async()=>{
  expect(screen.queryByLabelText(/Select Excel workbook/)).not.toBeInTheDocument();
  cleanup();window.location.hash='';
 });
+
+it('asks before saving a location whose latitude and longitude look swapped',async()=>{
+ const posts=[];
+ vi.stubGlobal('fetch',vi.fn(async(raw,options={})=>{
+  const url=new URL(raw);let data;
+  if(options.method==='POST'){posts.push(url.pathname);return {ok:true,status:201,json:async()=>({id:1})};}
+  if(url.pathname.endsWith('/auth/session/'))data={authenticated:true};
+  else if(url.pathname.endsWith('/auth/context/'))data={authenticated:true,role:'EDITOR',departments:[{id:7,name:'North',organisation:'Water',writable:true}],permissions:{manage_catalogs:false,manage_api_keys:false}};
+  else if(url.pathname.endsWith('/physical-device-types/'))data={count:1,results:[{id:11,name:'Logger',is_active:true}]};
+  else data={count:0,results:[]};
+  return {ok:true,status:200,json:async()=>data};
+ }));
+ const confirm=vi.fn(()=>false);vi.stubGlobal('confirm',confirm);
+ render(<App/>);await screen.findByRole('button',{name:'Profile menu'});
+ fireEvent.click(screen.getByRole('link',{name:'Physical Devices',exact:true}));
+ fireEvent.click(await screen.findByRole('button',{name:/^\+ Add/}));
+ const dialog=screen.getByRole('dialog');
+ fireEvent.change(dialog.querySelector('input'),{target:{value:'Pump'}});
+ fireEvent.change(dialog.querySelector('select'),{target:{value:'11'}});
+ fireEvent.change(dialog.querySelectorAll('textarea')[1],{target:{value:'{"type":"Point","coordinates":[35.17,33.36]}'}});
+ fireEvent.submit(dialog.querySelector('form'));
+ expect(await screen.findByText(/look swapped/,{selector:'small'})).toBeInTheDocument();
+ expect(confirm).toHaveBeenCalledTimes(1);
+ expect(posts.filter(p=>p.endsWith('/physical-devices/'))).toHaveLength(0);
+});

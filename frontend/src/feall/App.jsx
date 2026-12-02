@@ -14,7 +14,8 @@ import MapPicker from './MapPicker';
 import {makeApiClient,normalizePage} from './apiClient';
 import {workbookFromRows} from './xlsxExport';
 import {csrfToken} from './excelImport';
-import {resources,catalogKeys,domainKeys,parseRecordForm,formatApiError,csvFromRows,geographicRecords} from './backendModel';
+import {resources,catalogKeys,domainKeys,parseRecordForm,formatApiError,csvFromRows,geographicRecords,fieldError} from './backendModel';
+import {locationWarning} from './geometryValidation';
 import '../fe01/design.css';import '../fe02/layout.css';import './integrated.css';
 const base=import.meta.env.VITE_API_BASE_URL||'/api/v1';
 const api=makeApiClient({baseUrl:base,csrf:csrfToken});
@@ -45,6 +46,10 @@ function Form({kind,record,lists,department,onCancel,onSaved}){
  const change=key=>e=>{const value=e.target.value;setValues(v=>({...v,[key]:value}));setFieldErrors(f=>{if(!(key in f))return f;const rest={...f};delete rest[key];return rest})};
  async function submit(e){e.preventDefault();setBusy(true);setError('');setFieldErrors({});try{
   const dto=parseRecordForm(kind,values,department,!!record);
+  for(const [key,,type] of spec.fields){
+   const warning=type==='geo'&&dto[key]?locationWarning(dto[key]):'';
+   if(warning&&!window.confirm(`${warning} Save anyway?`))throw fieldError(key,warning);
+  }
   await api(record?`/${kind}/${record.id}/`:resourcePath(kind),{method:record?'PATCH':'POST',data:dto});onSaved();
  }catch(err){const byField=errorsByField(err,spec);setFieldErrors(byField);
   // A message already shown under its field is not repeated below the form.

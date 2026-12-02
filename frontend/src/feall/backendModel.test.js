@@ -90,3 +90,14 @@ describe('readable API errors (QC review D9)',()=>{
   expect(formatApiError({details:{some_field:['Wrong.']}})).toBe('Some field: Wrong.');
  });
 });
+
+describe('locations outside the service area (QC review D11)',()=>{
+ it('spots swapped coordinates and places outside Cyprus',async()=>{
+  const {locationWarning}=await import('./geometryValidation');
+  expect(locationWarning({type:'Point',coordinates:[33.36,35.17]})).toBe('');
+  expect(locationWarning({type:'Point',coordinates:[35.17,33.36]})).toMatch(/swapped/);
+  expect(locationWarning({type:'Point',coordinates:[2.35,48.85]})).toMatch(/outside Cyprus/);
+  expect(locationWarning({type:'LineString',coordinates:[[33.36,35.17],[33.37,35.18]]})).toBe('');
+  expect(locationWarning(null)).toBe('');
+ });
+});
