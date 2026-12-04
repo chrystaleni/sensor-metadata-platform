@@ -4,7 +4,7 @@ from django.http import HttpResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.renderers import JSONOpenAPIRenderer
+from rest_framework.renderers import JSONOpenAPIRenderer, JSONRenderer
 from rest_framework.schemas import get_schema_view
 
 # The schema describes every endpoint, so only signed-in users can read it.
@@ -14,7 +14,8 @@ schema_view = get_schema_view(
     description="Department-scoped metadata API. Sign in first; API keys use the X-API-Key header.",
     patterns=None,
     permission_classes=(IsAuthenticated,),
-    renderer_classes=(JSONOpenAPIRenderer,),
+    # Swagger UI asks for the OpenAPI media type; ordinary clients ask for application/json (QC review, Phase 4).
+    renderer_classes=(JSONOpenAPIRenderer, JSONRenderer),
 )
 
 SWAGGER_VERSION = "5.17.14"

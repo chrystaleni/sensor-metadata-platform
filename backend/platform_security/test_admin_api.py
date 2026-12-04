@@ -183,6 +183,14 @@ def test_openapi_schema_requires_login_and_lists_new_endpoints(world):
     assert b"SwaggerUIBundle" in signed_in.get("/api/v1/docs/").content
 
 
+def test_openapi_schema_is_served_to_clients_that_ask_for_plain_json(world):
+    client, _ = login("VIEWER", [2])
+    for accept in ("application/json", "application/vnd.oai.openapi+json", "*/*"):
+        response = client.get("/api/v1/openapi.json", HTTP_ACCEPT=accept)
+        assert response.status_code == 200, accept
+        assert "/api/v1/users/" in response.json()["paths"]
+
+
 def test_user_changes_own_password_and_stays_signed_in(world):
     client, user = session_login("EDITOR", [2])
     url = "/api/v1/auth/password/"
