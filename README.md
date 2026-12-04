@@ -32,7 +32,7 @@ The system follows a three-tier modular monolith architecture: a React/Vite fron
 
 ## Development status
 
-The Django backend implements metadata management for Measurements, Physical Devices and Network Elements. Argyris's contribution includes shared controlled lists, PostGIS geometry, search and filtering, atomic Excel import and audited logical deletion. See the [backend handover](docs/development/argyris-backend.md) for setup, API examples, validation results and the shared security integration boundary. This local integration branch also incorporates the existing Organisation, session/role/membership and React implementations, scoped API keys and full Compose services. Read the [integration and validation guide](docs/development/phase3-integration.md) before starting. 
+Release 1.0 (Phase 4, December 2026). All Must and Should requirements agreed with KIOS are implemented: Measurements, Physical Devices and Network Elements with required links, shared controlled lists, PostGIS locations with map picking, atomic Excel import in the template and the client layout, Excel export, four roles with Department isolation, read-only Department-scoped API keys, archive/restore and OpenAPI documentation. Every push runs the backend, frontend and browser tests in GitHub Actions (see [Continuous integration](#continuous-integration)). What changed in each release is in the [release notes](docs/release-notes.md).
 
 ## Frontend development
 
@@ -154,6 +154,38 @@ docker compose up -d backend frontend
 Open <http://localhost:8080> and sign in. More users can then be created in **Administration**.
 
 Useful commands: `docker compose logs -f backend` to see logs, `docker compose stop` to pause, and `docker compose up -d backend frontend` to start again. `docker compose down` keeps your data; `docker compose down --volumes` deletes it. The map needs an internet connection for its basemap tiles. See the [integration guide](docs/development/phase3-integration.md) for details.
+
+### External database
+
+To use an existing PostgreSQL server (with PostGIS available) instead of the bundled `db` container, add to `.env`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:compose.external-db.yml
+EXTERNAL_POSTGRES_HOST=db.example.org
+EXTERNAL_POSTGRES_PORT=5432
+```
+
+On Windows separate the two files with `;` instead of `:`. Use `EXTERNAL_POSTGRES_HOST=host.docker.internal` for a server on the same computer. `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` name the database and its owner. Then run the Quick start commands as they are, except `docker compose up -d db`, which is not needed. Every `docker compose` command now uses the external server, and no database container is created. No code change or image rebuild is needed. Remove the three lines to go back to the bundled database.
+
+### Backup and restore
+
+With the bundled database, save a backup file in the current folder:
+
+```sh
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > backup.dump
+```
+
+To restore it, stop the application, empty the database and load the file:
+
+```sh
+docker compose stop backend frontend
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < backup.dump
+docker compose up -d backend frontend
+```
+
+Keep backup files private: they contain password hashes and all metadata. With an external database, use the same `pg_dump` and `pg_restore` commands against that server.
+
 ## Documentation
 
 - [User guide](docs/user-guide.md): how to use every page, by role.

@@ -8,10 +8,15 @@ async function departmentSelect(page){
  if(!(await select.isVisible()))await page.getByRole('button',{name:'Profile menu'}).click();
  return select;
 }
+// The profile window opens with a short transition, so a click can land before the button is ready.
+// Retry until the sign-in form is back instead of assuming the first click worked.
 async function logout(page){
  const button=page.getByRole('button',{name:'Log out',exact:true});
- if(!(await button.isVisible()))await page.getByRole('button',{name:'Profile menu'}).click();
- await button.click();
+ await expect(async()=>{
+  if(!(await button.isVisible()))await page.getByRole('button',{name:'Profile menu'}).click();
+  await button.click({timeout:3000});
+  await expect(page.getByLabel('Password',{exact:true})).toBeVisible({timeout:3000});
+ }).toPass({timeout:20000});
 }
 async function closeProfile(page){
  if(await page.getByRole('dialog',{name:'Your profile'}).isVisible())await page.keyboard.press('Escape');
@@ -200,9 +205,14 @@ expect(measurementId).toMatch(/^\d+$/);
   ['Network Elements','E2E Element']
  ]){
   await page.getByRole('link',{name:section,exact:true}).click();
+  // Act only on the new page once its list has loaded, never on the rows of the previous section.
+  await expect(page.getByRole('heading',{name:section,level:1,exact:true})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Loading'})).toHaveCount(0);
   row=page.getByRole('row').filter({has:page.getByRole('cell',{name,exact:true})});
   page.once('dialog',dialog=>dialog.accept());
+  const archived=page.waitForResponse(r=>r.request().method()==='DELETE'&&r.url().includes('/api/v1/'));
   await row.getByRole('button',{name:'Archive',exact:true}).click();
+  expect((await archived).status()).toBe(204);
   await expect(page.getByRole('cell',{name,exact:true})).not.toBeVisible();
  }
 

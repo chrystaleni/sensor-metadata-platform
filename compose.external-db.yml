@@ -1,0 +1,21 @@
+# Use an existing PostgreSQL/PostGIS server instead of the bundled "db" container.
+#
+# Turn it on from .env, without changing code or rebuilding images:
+#   COMPOSE_FILE=docker-compose.yml:compose.external-db.yml    (Windows: use ; instead of :)
+#   EXTERNAL_POSTGRES_HOST=db.example.org                      (host.docker.internal = this computer)
+#   EXTERNAL_POSTGRES_PORT=5432
+# POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD in .env name the database and its owner.
+# The server needs the PostGIS extension available. See the README, "External database".
+services:
+  db:
+    # Never started with this file: only "docker compose --profile bundled-db ..." would start it.
+    profiles: ["bundled-db"]
+
+  backend:
+    environment:
+      POSTGRES_HOST: ${EXTERNAL_POSTGRES_HOST:?Set EXTERNAL_POSTGRES_HOST in .env to use an external database}
+      POSTGRES_PORT: ${EXTERNAL_POSTGRES_PORT:-5432}
+    depends_on: !reset {}
+    extra_hosts:
+      # Lets EXTERNAL_POSTGRES_HOST=host.docker.internal reach a server on the Docker host, also on Linux.
+      - "host.docker.internal:host-gateway"
