@@ -5,6 +5,8 @@ WORKDIR /app/backend
 COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
+# Example workbooks: used by the backend tests and handy as import samples inside the container.
+COPY docs/testing/*.xlsx /app/docs/testing/
 RUN useradd --create-home sensor && chown -R sensor:sensor /app
 USER sensor
 EXPOSE 8000
