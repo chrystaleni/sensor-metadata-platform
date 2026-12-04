@@ -32,7 +32,7 @@ The system follows a three-tier modular monolith architecture: a React/Vite fron
 
 ## Development status
 
-The Django backend implements metadata management for Measurements, Physical Devices and Network Elements. Argyris's contribution includes shared controlled lists, PostGIS geometry, search and filtering, atomic Excel import and audited logical deletion. See the [backend handover](docs/development/argyris-backend.md) for setup, API examples, validation results and the shared security integration boundary. This local integration branch also incorporates the existing Organisation, session/role/membership and React implementations, scoped API keys and full Compose services. Read the [integration and validation guide](docs/development/phase3-integration.md) before starting. 
+Release 1.0 (Phase 4, December 2026). All Must and Should requirements agreed with KIOS are implemented: Measurements, Physical Devices and Network Elements with required links, shared controlled lists, PostGIS locations with map picking, atomic Excel import in the template and the client layout, Excel export, four roles with Department isolation, read-only Department-scoped API keys, archive/restore and OpenAPI documentation. Every push runs the backend, frontend and browser tests in GitHub Actions (see [Continuous integration](#continuous-integration)). What changed in each release is in the [release notes](docs/release-notes.md).
 
 ## Frontend development
 
