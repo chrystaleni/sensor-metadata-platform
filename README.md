@@ -167,6 +167,25 @@ EXTERNAL_POSTGRES_PORT=5432
 
 On Windows separate the two files with `;` instead of `:`. Use `EXTERNAL_POSTGRES_HOST=host.docker.internal` for a server on the same computer. `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` name the database and its owner. Then run the Quick start commands as they are, except `docker compose up -d db`, which is not needed. Every `docker compose` command now uses the external server, and no database container is created. No code change or image rebuild is needed. Remove the three lines to go back to the bundled database.
 
+### Backup and restore
+
+With the bundled database, save a backup file in the current folder:
+
+```sh
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > backup.dump
+```
+
+To restore it, stop the application, empty the database and load the file:
+
+```sh
+docker compose stop backend frontend
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < backup.dump
+docker compose up -d backend frontend
+```
+
+Keep backup files private: they contain password hashes and all metadata. With an external database, use the same `pg_dump` and `pg_restore` commands against that server.
+
 ## Documentation
 
 - [User guide](docs/user-guide.md): how to use every page, by role.
