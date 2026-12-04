@@ -1,5 +1,35 @@
 # Release notes
 
+## Phase 4 — December 2026
+
+Corrections from the quality control review of the Phase 3 release and from the Phase 4 acceptance tests.
+
+### Security and access
+- Each client has its own login failure budget behind nginx; `X-Real-IP` is trusted only from the nginx container (#70, #71).
+- Department Administrators can no longer change users who also belong to other Departments; passwords must not be common, numeric or close to the username; usernames are unique regardless of case and ASCII only (#70, #71).
+- The API documentation page needs sign-in; other sites cannot frame the app; exported text starting with "=" stays text (#70, #71).
+
+### Data and interface
+- **Pick on map** for device and network element locations, with a confirmation for points outside Cyprus (#70).
+- Unique device and network element names per Department; line breaks, invisible characters and texts too long for Excel are refused (#70, #71).
+- Menus and the Excel page follow the role; error messages are shown once, in plain words; cosmetic fixes (#70).
+
+### Deployment, API and documentation
+- An external PostgreSQL database is selected from `.env` only (`COMPOSE_FILE` with `compose.external-db.yml`); see the README.
+- `/api/v1/openapi.json` also answers clients that ask for `application/json`, and the OpenAPI page lists the sign-in endpoints under `auth`.
+- The example workbooks are in the backend image, so the full test suite also passes inside the container.
+- The README explains backup and restore and describes the current release.
+- The first install no longer fails at `migrate` (TCP health check), and browsers load the new release after an upgrade (#70).
+
+### Upgrade notes
+- No new migrations. Rebuild the images (`docker compose build`) and run `python manage.py migrate` as usual.
+- New optional settings: `TRUSTED_PROXY_HOSTS`, `TRUSTED_PROXY_NETWORKS`, and for an external database `EXTERNAL_POSTGRES_HOST` and `EXTERNAL_POSTGRES_PORT`.
+
+### Known limitations
+- The map basemap and the Swagger UI page load files from the internet.
+- Department Administrators can change the shared lists, as designed in Phase 2; waiting for confirmation from KIOS.
+- The OpenStreetMap basemap shows local place names, which are Turkish in the area not under the control of the Republic of Cyprus.
+
 ## Phase 3 — November 2026
 
 The first complete release of the Sensor Metadata Management Platform: a React/Vite frontend, a Django REST Framework backend and PostgreSQL/PostGIS, run together with Docker Compose. The backend uses Django instead of the FastAPI named in the Phase 2 design, at the client's request.
