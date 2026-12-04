@@ -191,6 +191,24 @@ def test_openapi_schema_is_served_to_clients_that_ask_for_plain_json(world):
         assert "/api/v1/users/" in response.json()["paths"]
 
 
+def test_openapi_schema_lists_the_sign_in_endpoints(world):
+    client, _ = login("VIEWER", [2])
+    paths = client.get("/api/v1/openapi.json").json()["paths"]
+    expected = {
+        "/api/v1/auth/csrf/": "get",
+        "/api/v1/auth/login/": "post",
+        "/api/v1/auth/session/": "get",
+        "/api/v1/auth/logout/": "post",
+        "/api/v1/auth/context/": "get",
+        "/api/v1/auth/password/": "post",
+    }
+    for path, method in expected.items():
+        assert method in paths[path], path
+        assert paths[path][method]["tags"] == ["auth"]
+    login_responses = paths["/api/v1/auth/login/"]["post"]["responses"]
+    assert {"200", "400", "429"} <= set(login_responses)
+
+
 def test_user_changes_own_password_and_stays_signed_in(world):
     client, user = session_login("EDITOR", [2])
     url = "/api/v1/auth/password/"
