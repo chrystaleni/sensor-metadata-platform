@@ -154,6 +154,19 @@ docker compose up -d backend frontend
 Open <http://localhost:8080> and sign in. More users can then be created in **Administration**.
 
 Useful commands: `docker compose logs -f backend` to see logs, `docker compose stop` to pause, and `docker compose up -d backend frontend` to start again. `docker compose down` keeps your data; `docker compose down --volumes` deletes it. The map needs an internet connection for its basemap tiles. See the [integration guide](docs/development/phase3-integration.md) for details.
+
+### External database
+
+To use an existing PostgreSQL server (with PostGIS available) instead of the bundled `db` container, add to `.env`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:compose.external-db.yml
+EXTERNAL_POSTGRES_HOST=db.example.org
+EXTERNAL_POSTGRES_PORT=5432
+```
+
+On Windows separate the two files with `;` instead of `:`. Use `EXTERNAL_POSTGRES_HOST=host.docker.internal` for a server on the same computer. `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` name the database and its owner. Then run the Quick start commands as they are, except `docker compose up -d db`, which is not needed. Every `docker compose` command now uses the external server, and no database container is created. No code change or image rebuild is needed. Remove the three lines to go back to the bundled database.
+
 ## Documentation
 
 - [User guide](docs/user-guide.md): how to use every page, by role.
